@@ -10,7 +10,7 @@ Windows 桌面包自带同步助手。打开 App 的「设置 → Android 手机
 
 - Windows 电脑和 Edge。
 - 免费的 .NET 10 SDK。第一次构建要联网，它会从 NuGet 下载运行库。
-- 自己构建的手机 App，做法见 `docs/ANDROID.md`。本仓库不提供安装包。
+- 自己构建的手机 App，做法见 `docs/ANDROID.md`。Android 端提供源码。
 
 这个版本的扩展 ID 是固定的：
 

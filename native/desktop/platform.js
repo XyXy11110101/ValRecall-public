@@ -65,7 +65,7 @@
     notifications = new Map();
   const runtime = {
     id: 'valrecall-desktop',
-    getManifest: () => ({ version: '1.0.0', name: 'ValRecall Desktop' }),
+    getManifest: () => ({ version: '__VALRECALL_DESKTOP_VERSION__', name: 'ValRecall Desktop' }),
     getURL: (path) => new URL(path, location.origin).href,
     onMessage: messages,
     onStartup: listeners(),

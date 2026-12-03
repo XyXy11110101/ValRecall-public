@@ -83,9 +83,12 @@ internal sealed class MainWindow : Form
         core.NewWindowRequested+=(_,e)=>{e.Handled=true;if(e.IsUserInitiated)OpenExternal(e.Uri);};
         core.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
         core.WebMessageReceived+=(_,e)=>{if(!IsDashboard(e.Source))return;try{OnWebMessage(e.WebMessageAsJson);}catch(Exception ex) when(ex is JsonException or InvalidOperationException or IOException or ArgumentException or System.ComponentModel.Win32Exception){Send("error","桌面操作失败，请重试。");}};
-        await core.AddScriptToExecuteOnDocumentCreatedAsync(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"platform.js")));
+        var version=typeof(Program).Assembly.GetName().Version!.ToString(3);
+        var platform=File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"platform.js"));
+        await core.AddScriptToExecuteOnDocumentCreatedAsync(platform.Replace("__VALRECALL_DESKTOP_VERSION__",version));
         core.Navigate(Origin+"/dashboard.html");tick.Start();
         if(smoke){for(int i=0;i<120;i++){await Task.Delay(250);if(await core.ExecuteScriptAsync("!!document.querySelector('#root button')")=="true"){
+            if(await core.ExecuteScriptAsync("chrome.runtime.getManifest().version")!=JsonSerializer.Serialize(version))throw new IOException("桌面设置中的版本号不符。");
             var receipt=DesktopSmoke.Check(root,focus);
             await core.ExecuteScriptAsync("window.valRecallDesktop.next()");
             for(int attempt=0;attempt<100&&!File.Exists(receipt);attempt++)await Task.Delay(100);
