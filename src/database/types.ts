@@ -13,6 +13,8 @@ import type { VideoPlatform } from '../models/platform';
 import type { DailyTask, TaskCompletion, TaskSkip } from '../models/daily-task';
 import type { CategorySummary, MomentCategory, PersistedMomentCategory } from '../models/category';
 import type { AllowanceState } from '../shared/allowance';
+import type { BirthdayEntry } from '../models/birthday';
+import type { BirthdaySettings } from '../models/birthday-replica';
 import type { SyncBackup } from './sync-backup';
 
 export type {
@@ -39,7 +41,7 @@ export interface TaskCompletionResult {
 }
 
 export const LEARNING_ITEM_SCHEMA_VERSION = CURRENT_LEARNING_ITEM_SCHEMA_VERSION;
-export const EXPORT_SCHEMA_VERSION = 11 as const;
+export const EXPORT_SCHEMA_VERSION = 12 as const;
 
 export type MomentSourceType = 'text' | 'image' | 'video';
 export type VideoMomentOrigin = 'capture' | 'library';
@@ -333,6 +335,9 @@ export interface ValRecallExport extends Partial<ReliabilityBackup> {
   intakeReceipts: IntakeReceipt[];
   wallet?: AllowanceState;
   sync?: SyncBackup;
+  /** Records and tombstones, from version 12. */
+  birthdays: BirthdayEntry[];
+  birthdaySettings: BirthdaySettings;
 }
 
 export interface ImportResult {
@@ -344,6 +349,8 @@ export interface ImportResult {
   categories: number;
   notes: number;
   intakeReceipts: number;
+  /** Live birthday records in the backup. */
+  birthdays: number;
 }
 
 export type ImportMode = 'merge' | 'replace';

@@ -54,7 +54,7 @@ describe('A21 bounded/read-only architecture contracts', () => {
   });
 
   it('preserves database/alarm/manifest/dependency boundaries', () => {
-    expect(DATABASE_VERSION).toBe(6);
+    expect(DATABASE_VERSION).toBe(7);
     expect(NEXT_REVIEW_ALARM_NAME).toBe('valrecall-next-review');
     expect(reminderSource.match(/valrecall-next-review/g)).toHaveLength(1);
     expect(manifest.permissions).toEqual([

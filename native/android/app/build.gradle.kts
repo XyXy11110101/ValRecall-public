@@ -20,6 +20,8 @@ check(mobileAssets.toPath().startsWith(rootProject.file("../../build").canonical
 
 // The wardrobe contract shared with the web app: rotation order and the widget and phone poses.
 val wardrobeManifest = rootProject.file("../../src/companion/wardrobe-manifest.json").canonicalFile
+// The birthday reminder vectors shared with the web app, replayed against the Kotlin rules.
+val birthdayVectors = rootProject.file("../../src/models/birthday-vectors.json").canonicalFile
 
 /** `<array name>` to its `<item>` values, for the widget wardrobe resource files. */
 fun wardrobeArrays(source: File): Map<String, List<String>> {
@@ -105,8 +107,8 @@ android {
         applicationId = "app.valrecall.mobile"
         minSdk = 26
         targetSdk = 37
-        versionCode = 16
-        versionName = "0.81.0"
+        versionCode = 20
+        versionName = "0.84.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -170,12 +172,14 @@ tasks.register("verifyMobileAssets") {
     }
 }
 tasks.named("preBuild").configure { dependsOn("verifyMobileAssets") }
-// The JVM tests read the manifest and the resource files from disk, so both are test inputs and a
-// cached result never outlives a change to either.
+// The JVM tests read the manifest, the birthday vectors and the resource files from disk, so each is
+// a test input and a cached result never outlives a change to any of them.
 tasks.withType<Test>().configureEach {
     inputs.file(wardrobeManifest).withPropertyName("wardrobeManifest").withPathSensitivity(PathSensitivity.NONE)
+    inputs.file(birthdayVectors).withPropertyName("birthdayVectors").withPathSensitivity(PathSensitivity.NONE)
     inputs.dir("src/main/res").withPropertyName("mainResources").withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("valrecall.wardrobeManifest", wardrobeManifest.path)
+    systemProperty("valrecall.birthdayVectors", birthdayVectors.path)
 }
 tasks.matching { it.name == "validateSigningRelease" }.configureEach {
     doFirst {

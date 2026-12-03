@@ -1,0 +1,77 @@
+.task-organize-open,
+.task-organizer button,
+.task-organizer select {
+  color: #3458ad;
+  background: transparent;
+  border: 0;
+  min-height: 44px;
+  padding: 4px 9px;
+  font: inherit;
+  cursor: pointer;
+}
+.task-organize-open {
+  font-size: 0.875em;
+}
+.task-organizer {
+  width: min(32rem, 94vw);
+  max-height: 88dvh;
+  padding: 14px;
+  border: 1px solid #d9dee6;
+  border-radius: 16px;
+  color: #24282e;
+  background: #fff;
+  box-shadow: 0 12px 48px #18223a26;
+}
+.task-organizer[open] {
+  display: flex;
+  flex-direction: column;
+}
+.task-organizer::backdrop {
+  background: #19263c55;
+}
+.task-organizer header,
+.task-organizer footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.organize-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+}
+.task-organizer h2 {
+  font-size: 1.25em;
+}
+.task-organizer h3 {
+  font-size: 0.9375em;
+  margin: 12px 0 4px;
+}
+.organize-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  border-bottom: 1px solid #e1e3e6;
+  padding-block: 4px;
+}
+.organize-row[data-drop] {
+  background: #e6edff;
+}
+.organize-row .drag-task {
+  touch-action: none;
+  cursor: grab;
+  font-size: 1.375em;
+}
+.organize-row span {
+  overflow-wrap: anywhere;
+}
+.organize-moves {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+}
+.task-organizer button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

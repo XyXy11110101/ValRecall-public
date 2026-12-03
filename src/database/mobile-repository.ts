@@ -1,3 +1,4 @@
+import { adjustedTasks, type TaskAdjustment } from '../models/task-organization';
 import { consumeDraft, type DraftToken } from './drafts';
 import { editState } from './edit-commit';
 export interface MobileDraftCommit {
@@ -24,6 +25,12 @@ import {
 } from '../sync/contracts';
 import { dateInTimeZone, isRecord, isSyncId } from '../sync/protocol';
 import { requestResult, transactionComplete } from './idb';
+import {
+  MOBILE_BIRTHDAY_STORE,
+  mergeRemoteBirthdays,
+  type MobileBirthdayDatabase,
+  type MobileBirthdayMergeResult,
+} from './mobile-birthdays';
 import { TASK_REWARD } from '../shared/allowance';
 
 export interface MobileOutboxEntry {
@@ -85,7 +92,9 @@ export interface MobileRepositoryOptions {
   idGenerator?: () => string;
 }
 
-const STORES = ['state', 'outbox', 'archives', 'drafts'] as const;
+const STORES = ['state', 'outbox', 'archives', 'drafts', MOBILE_BIRTHDAY_STORE] as const;
+/** Version 4 added the birthdays store; the upgrade creates every missing store. */
+const MOBILE_DATABASE_VERSION = 4;
 const emptyMeta = (): MobileMeta => ({
   id: 'current',
   epoch: null,
@@ -182,6 +191,15 @@ export function mobileVisibleTasks(
     state.snapshot?.tasks.map((entry) => [entry.task.id, structuredClone(entry)]) ?? [],
   );
   for (const entry of state.outbox) {
+    if (active(entry, state.epoch) && entry.operation.kind === 'organize-task') {
+      for (const task of adjustedTasks(
+        [...tasks.values()].map((row) => row.task),
+        entry.operation,
+      )) {
+        tasks.set(task.id, { task, revision: tasks.get(task.id)!.revision });
+      }
+      continue;
+    }
     if (active(entry, state.epoch) && entry.operation.kind === 'archive-task') {
       const current = tasks.get(entry.operation.taskId);
       if (current)
@@ -243,7 +261,8 @@ export function mobileTaskProjection(state: Pick<MobileState, 'epoch' | 'snapsho
       !active(entry, state.epoch) ||
       op.kind === 'create-task' ||
       op.kind === 'spend-allowance' ||
-      op.kind === 'archive-task'
+      op.kind === 'archive-task' ||
+      op.kind === 'organize-task'
     )
       continue;
     const date = op.occurrenceDate ?? op.date;
@@ -300,8 +319,20 @@ export function mobileAvailableBalance(
   return Math.max(0, balance);
 }
 
+/** The accepted computer epoch from the state row, without reading the cached snapshot. */
+function readMetaEpoch(value: unknown): string | null {
+  if (value === undefined) return null;
+  if (
+    !isRecord(value) ||
+    value.id !== 'current' ||
+    (value.epoch !== null && !isSyncId(value.epoch))
+  )
+    fail();
+  return value.epoch;
+}
+
 /** A separate database: never opens or upgrades the desktop learning database. */
-export class MobileRepository {
+export class MobileRepository implements MobileBirthdayDatabase {
   readonly databaseName: string;
   private readonly factory: IDBFactory;
   private readonly clock: () => Date;
@@ -340,6 +371,33 @@ export class MobileRepository {
       outbox: rows.map(readEntry).sort((left, right) => left.sequence - right.sequence),
       archives: archiveRows.map(readArchive),
     };
+  }
+
+  /**
+   * One transaction over every store, for a module that keeps its own rows in this database. The
+   * action sees the accepted computer epoch; a throw aborts the whole transaction.
+   */
+  async transact<T>(
+    mode: IDBTransactionMode,
+    action: (epoch: string | null, transaction: IDBTransaction) => T | Promise<T>,
+  ): Promise<T> {
+    const database = await this.open();
+    const transaction = database.transaction([...STORES], mode);
+    const done = transactionComplete(transaction);
+    try {
+      const meta: unknown = await requestResult(transaction.objectStore('state').get('current'));
+      const value = await action(readMetaEpoch(meta), transaction);
+      await done;
+      return value;
+    } catch (error) {
+      try {
+        transaction.abort();
+      } catch {
+        /* It may have already finished or aborted. */
+      }
+      await done.catch(() => undefined);
+      throw error;
+    }
   }
 
   async createTask(
@@ -429,6 +487,33 @@ export class MobileRepository {
             : null),
       });
       return this.addOperation(meta, transaction, operation);
+    });
+  }
+
+  async organizeTask(change: TaskAdjustment): Promise<void> {
+    await this.mutate((meta, rows, tx) => {
+      const snapshot = this.requireSnapshot(meta);
+      const tasks = mobileVisibleTasks({ epoch: meta.epoch, snapshot, outbox: rows });
+      if (
+        change.action !== 'automatic' &&
+        !tasks.some((row) => row.task.id === change.taskId && !row.task.archived)
+      )
+        fail('待办已变化，请刷新。');
+      if (
+        change.action === 'move' &&
+        !tasks.some((row) => row.task.id === change.anchorId && !row.task.archived)
+      )
+        fail('待办已变化，请刷新。');
+      this.addOperation(
+        meta,
+        tx,
+        readSyncOperation({
+          ...change,
+          id: this.id(),
+          at: this.clock().toISOString(),
+          kind: 'organize-task',
+        }),
+      );
     });
   }
 
@@ -663,15 +748,30 @@ export class MobileRepository {
     });
   }
 
-  /** Acknowledgement IDs are fenced BEFORE pull, so later acknowledgements cannot be erased by an older snapshot. */
-  async applySnapshot(input: unknown, acknowledgedIds: readonly string[] = []): Promise<void> {
+  /**
+   * Acknowledgement IDs are fenced BEFORE pull, so later acknowledgements cannot be erased by an older snapshot.
+   * `birthdays` is the pull's raw birthdays block, merged in the same transaction; when it is
+   * undefined (left out or never asked for) no birthday row changes. Returns the merge counts, or
+   * null without a block.
+   */
+  async applySnapshot(
+    input: unknown,
+    acknowledgedIds: readonly string[] = [],
+    birthdays?: unknown,
+  ): Promise<MobileBirthdayMergeResult | null> {
     const snapshot = readSyncSnapshot(input);
-    await this.mutate((meta, rows, transaction) => {
+    return this.mutate(async (meta, rows, transaction) => {
       if (meta.epoch !== null) this.requireEpoch(meta, snapshot.epoch);
-      if (meta.snapshot?.version === 2) {
-        if (snapshot.sequence < meta.snapshot.sequence) fail('收到较旧的数据，请重新同步。');
-        if (snapshot.sequence === meta.snapshot.sequence) return;
-      }
+      if (meta.snapshot?.version === 2 && snapshot.sequence < meta.snapshot.sequence)
+        fail('收到较旧的数据，请重新同步。');
+      // A birthday change moves only the desktop's content revision, so a snapshot with the same
+      // sequence can still carry newer birthdays. A failed merge aborts the snapshot as well.
+      const merged =
+        birthdays === undefined
+          ? null
+          : await mergeRemoteBirthdays(transaction, snapshot.epoch, birthdays);
+      if (meta.snapshot?.version === 2 && snapshot.sequence === meta.snapshot.sequence)
+        return merged;
       for (const entry of rows) {
         if (
           entry.epoch === snapshot.epoch &&
@@ -681,6 +781,7 @@ export class MobileRepository {
           transaction.objectStore('outbox').delete(entry.id);
       }
       transaction.objectStore('state').put({ ...meta, epoch: snapshot.epoch, snapshot });
+      return merged;
     });
   }
 
@@ -844,7 +945,7 @@ export class MobileRepository {
     if (this.pending) return this.pending;
     const generation = ++this.generation;
     const connection = new Promise<IDBDatabase>((resolve, reject) => {
-      const request = this.factory.open(this.databaseName, 3);
+      const request = this.factory.open(this.databaseName, MOBILE_DATABASE_VERSION);
       let failed = false;
       request.addEventListener('upgradeneeded', () => {
         for (const name of STORES)

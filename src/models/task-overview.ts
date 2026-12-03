@@ -1,3 +1,4 @@
+import { compareTaskOrder } from './task-organization';
 import {
   addLocalCalendarDays,
   isTaskScheduledOnDate,
@@ -69,13 +70,8 @@ export function buildHomeTaskOverview(
     const group = date < today ? result.overdue : date === today ? result.today : result.upcoming;
     group.push({ task, localDate: date, completion: null });
   }
-  const priority = { high: 0, normal: 1, low: 2 };
   const compare = (a: TaskOccurrence, b: TaskOccurrence) =>
-    a.localDate.localeCompare(b.localDate) ||
-    priority[a.task.priority] - priority[b.task.priority] ||
-    (a.task.scheduledTime ?? '99:99').localeCompare(b.task.scheduledTime ?? '99:99') ||
-    a.task.createdAt.localeCompare(b.task.createdAt) ||
-    a.task.id.localeCompare(b.task.id);
+    a.localDate.localeCompare(b.localDate) || compareTaskOrder(a.task, b.task);
   result.overdue.sort(compare);
   result.today.sort(compare);
   result.upcoming.sort(compare);

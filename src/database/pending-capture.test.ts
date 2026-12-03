@@ -69,7 +69,7 @@ describe('capture sources and exact-ID cleanup', () => {
       indexedDBFactory: factory,
       databaseName: 'v5-pending',
     });
-    expect((await repository.open()).version).toBe(6);
+    expect((await repository.open()).version).toBe(7);
     expect(await new DraftRepository(repository).list('capture')).toMatchObject([
       { id: 'capture-source:v5', payload: { capture: JSON.stringify(capture('v5')) } },
     ]);

@@ -177,7 +177,7 @@ describe('data page, public edition', () => {
     it('says what goes, what stays, and that only uninstalling removes all', () => {
       const panel = container.querySelector('.danger-zone')!.textContent!;
       expect(panel).toContain('删除学习内容');
-      expect(panel).toContain('会永久删除回忆题、截图、草稿、分类、待办和笔记。');
+      expect(panel).toContain('会永久删除回忆题、截图、草稿、分类、待办、笔记和生日。');
       expect(panel).toContain(
         `有些记录会留在这个浏览器里：${kept}、部分复习记录、保存和同步记录等。`,
       );
@@ -192,7 +192,7 @@ describe('data page, public edition', () => {
       await act(async () => button()!.click());
       expect(confirm).toHaveBeenCalledOnce();
       const asked = confirm.mock.calls[0]![0]!;
-      expect(asked).toContain('删除回忆题、截图、草稿、分类、待办和笔记？');
+      expect(asked).toContain('删除回忆题、截图、草稿、分类、待办、笔记和生日？');
       expect(asked).toContain(kept);
       expect(asked).toContain('如果配对了手机，配对也会失效，要重新配对。');
       expect(asked).toContain('要全部删除，只能卸载扩展。');

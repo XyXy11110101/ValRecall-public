@@ -201,6 +201,11 @@ internal static class SelfTests
             start.ArgumentList.Add(typeof(SelfTests).Assembly.Location);
         start.ArgumentList.Add("--test-data-dir");
         start.ArgumentList.Add(directory);
+        // An isolated smoke run can coexist with the owner's already paired helper.
+        using(var reservation=new TcpListener(IPAddress.Any,0)){
+            reservation.Start();LanPolicy.SetSelfTestPort(((IPEndPoint)reservation.LocalEndpoint).Port);
+        }
+        start.ArgumentList.Add(LanPolicy.Port.ToString(System.Globalization.CultureInfo.InvariantCulture));
         using var process = Process.Start(start) ?? throw new TestFailure("test child startup");
         var errors = process.StandardError.ReadToEndAsync();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));

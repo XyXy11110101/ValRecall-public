@@ -1,3 +1,4 @@
+import { PersonalPortrait } from '../companion/PersonalPortrait';
 import { DraftRepository } from '../database/drafts';
 import { useDurableDraft } from '../shared/use-durable-draft';
 import { DraftRecovery } from '../shared/DraftRecovery';
@@ -11,8 +12,34 @@ import {
   type MobileOutboxEntry,
   type MobileState,
 } from '../database/mobile-repository';
-import { type TaskPriority, type TaskRecurrence } from '../models/daily-task';
+import { MobileBirthdayRepository } from '../database/mobile-birthdays';
+import {
+  MAX_LIVE_BIRTHDAYS,
+  birthdayInputIssues,
+  birthdayTaskPlan,
+  type BirthdayRecord,
+} from '../models/birthday';
+import { localDateKey, type TaskPriority, type TaskRecurrence } from '../models/daily-task';
+import { appBridge } from './birthday-bridge';
+import {
+  MOBILE_BIRTHDAY_FORM_ID,
+  MobileBirthdayForm,
+  birthdayInputFrom,
+  useBirthdayEditor,
+  type BirthdayEditorTarget,
+} from './MobileBirthdayForm';
+import { focusBirthdayHeading, MobileBirthdayList, MobileBirthdayModule } from './MobileBirthdays';
+import { MobileBirthdaySettings } from './MobileBirthdaySettings';
+import {
+  BIRTHDAY_SAVE_FAILED,
+  birthdayErrorText,
+  useMobileBirthdays,
+  type MobileBirthdayServices,
+} from './use-mobile-birthdays';
+import type { BirthdayTargetContext } from './use-mobile-widget';
 import { TaskList } from './TaskList';
+import { TaskOrganizer } from '../shared/TaskOrganizer';
+import { datedOrderGroups, type TaskAdjustment } from '../models/task-organization';
 import { TaskProgress } from './TaskProgress';
 import { TaskHistory } from './TaskHistory';
 import { taskProgress } from './task-progress';
@@ -36,9 +63,12 @@ import { nativeRequest } from './bridge';
 import { SyncClient, MobileSyncError } from './sync-client';
 import {
   useMobileNavigation,
+  birthdayRowId,
   isSubpage,
   isFormPage,
   pageTab,
+  MOBILE_ADD_BIRTHDAY_ID,
+  MOBILE_BIRTHDAY_SETTINGS_ID,
   type MobileTab,
   type MobilePage,
 } from './navigation';
@@ -57,7 +87,14 @@ const pageNames: Record<MobilePage, string> = {
   'add-task': '添加任务',
   spend: '记一笔扣款',
   'task-history': '完成历史',
+  birthdays: '生日',
+  'birthday-edit': '编辑生日',
 };
+const ACCEPT_EPOCH_QUESTION = '接收电脑恢复后的数据？旧记录会另存。';
+const ACCEPT_EPOCH_WITH_BIRTHDAYS =
+  '接收电脑恢复后的数据？旧记录会另存，手机上的生日会同步到这台电脑。';
+/** 加待办 with a task draft already filled: that draft is shown as it is. */
+const TASK_DRAFT_FIRST = '先保存或放弃当前的任务草稿。';
 
 export interface MobileAppServices {
   draftRepository?: DraftRepository;
@@ -71,22 +108,33 @@ export interface MobileAppServices {
     | 'cancelNeverSent'
     | 'acceptNewEpoch'
   > &
-    Partial<Pick<MobileRepository, 'open'>>;
-  client: Pick<SyncClient, 'sync'> & Partial<Pick<SyncClient, 'checkForChanges' | 'changeProbe'>>;
+    Partial<Pick<MobileRepository, 'open' | 'organizeTask'>>;
+  client: Pick<SyncClient, 'sync'> &
+    Partial<Pick<SyncClient, 'checkForChanges' | 'changeProbe' | 'taskOrganization'>>;
   native: typeof nativeRequest;
+  /** The phone's birthdays. Without it the app has no birthday pages. */
+  birthdays?: MobileBirthdayServices;
 }
 
 export interface MobileAppProps {
   services?: MobileAppServices;
   clock?: () => Date;
   confirmAction?: (message: string) => boolean;
+  /** The phone's own calendar date, for birthdays; tasks use the computer's time zone. */
+  localDate?: (time: Date) => string;
 }
 
 let singleton: MobileAppServices | undefined;
 function defaultServices(): MobileAppServices {
   if (!singleton) {
     const repository = new MobileRepository();
-    singleton = { repository, client: new SyncClient(repository), native: nativeRequest };
+    const birthdays = new MobileBirthdayRepository(repository);
+    singleton = {
+      repository,
+      client: new SyncClient(repository, { birthdays }),
+      native: nativeRequest,
+      birthdays: { repository: birthdays, access: appBridge },
+    };
   }
   return singleton;
 }
@@ -144,6 +192,7 @@ export function MobileApp({
   services: injected,
   clock = currentTime,
   confirmAction = confirmUser,
+  localDate = localDateKey,
 }: MobileAppProps) {
   const [services] = useState(() => injected ?? defaultServices());
   const navigation = useMobileNavigation();
@@ -162,6 +211,11 @@ export function MobileApp({
     null,
   );
   const companionSeq = useRef(0);
+  useEffect(() => {
+    if (!companionCompletion) return;
+    const timer = window.setTimeout(() => setCompanionCompletion(null), 2400);
+    return () => window.clearTimeout(timer);
+  }, [companionCompletion]);
   const confirmedFrom = useRef<MobileState | null>(null);
   // Each computer confirmation is spoken once, whichever path reports it first: the sync
   // summary's applied receipts, or the stored-state comparison.
@@ -361,6 +415,48 @@ export function MobileApp({
     },
   });
 
+  // Birthdays use the phone's own date; tasks keep the computer's time zone.
+  const birthdayToday = localDate(now);
+  const birthdays = useMobileBirthdays({
+    services: services.birthdays,
+    today: birthdayToday,
+    onChanged: () => auto.current?.changed(),
+  });
+  const birthdaySync = useRef(birthdays);
+  birthdaySync.current = birthdays;
+  const birthdayState = birthdays.state;
+  const birthdayLoadError = birthdays.loadError;
+  const birthdayEditor = useBirthdayEditor();
+  const [birthdayError, setBirthdayError] = useState<string | null>(null);
+  // Said on the floating line once that page shows, like a saved task back on #tasks.
+  const [pageNotice, setPageNotice] = useState<{ page: MobilePage; text: string } | null>(null);
+  // 加待办 goes back to #tasks first, then opens the task form.
+  const [openAddTask, setOpenAddTask] = useState(false);
+  // When the birthday rows did not read, the task state still says whether a computer was accepted.
+  const taskEpoch = state?.epoch ?? null;
+  const birthdaySettingsShown =
+    birthdays.paired || (!birthdayState && birthdayLoadError !== '' && taskEpoch !== null);
+  const birthdayTargets = useMemo<BirthdayTargetContext | null>(
+    () =>
+      services.birthdays
+        ? {
+            ready: birthdayState !== null || birthdayLoadError !== '',
+            opens:
+              birthdayState === null
+                ? taskEpoch === null
+                  ? 'pairing'
+                  : 'settings'
+                : birthdayState.epoch === null
+                  ? 'pairing'
+                  : birthdayState.settings.feature.enabled
+                    ? 'list'
+                    : 'settings',
+            has: (id) => birthdayState?.birthdays.some((record) => record.id === id) ?? false,
+          }
+        : null,
+    [services.birthdays, birthdayState, birthdayLoadError, taskEpoch],
+  );
+
   const widgetDraft = useRef({ taskDirty, taskDraft, state, page });
   widgetDraft.current = { taskDirty, taskDraft, state, page };
   const widget = useMobileWidget({
@@ -372,6 +468,7 @@ export function MobileApp({
     native: services.native,
     navigation,
     notice: announceCelebration,
+    birthdays: birthdayTargets,
     async prepareAdd() {
       if (widgetDraft.current.taskDirty) return;
       const epoch = widgetDraft.current.state?.epoch;
@@ -437,6 +534,7 @@ export function MobileApp({
               })
             : await services.client.sync();
         reloadRequired = result.snapshotUpdated;
+        birthdaySync.current.noteMerge(result.birthdayMerge);
         if (alive.current) {
           setSyncMessage('');
           setSyncNeedsAction(false);
@@ -470,7 +568,8 @@ export function MobileApp({
             : 'retry'
           : 'stop';
       } finally {
-        if (reloadRequired) await reload();
+        // The birthday rows follow the same pull, and the app gets their rules again.
+        if (reloadRequired) await Promise.all([reload(), birthdaySync.current.reload()]);
         networkLock.current = false;
         const requested = visibleRun.current;
         visibleRun.current = false;
@@ -627,7 +726,10 @@ export function MobileApp({
 
   async function acceptEpoch() {
     if (!epochChange || networkLock.current || mutationLock.current || pairingLock.current) return;
-    if (!confirmAction('接收电脑恢复后的数据？旧记录会另存。')) return;
+    // The phone keeps its birthdays and sends them all to the computer it now accepts.
+    const keepsBirthdays = (birthdayState?.birthdays.length ?? 0) > 0;
+    if (!confirmAction(keepsBirthdays ? ACCEPT_EPOCH_WITH_BIRTHDAYS : ACCEPT_EPOCH_QUESTION))
+      return;
     const accepted = await mutate(
       () => services.repository.acceptNewEpoch(epochChange),
       '正在同步新数据。',
@@ -636,6 +738,7 @@ export function MobileApp({
     if (accepted) {
       epochRef.current = undefined;
       setEpochChange(undefined);
+      void birthdays.reload();
       syncNow();
     }
   }
@@ -807,6 +910,10 @@ export function MobileApp({
         : { open: [], future: [], completed: [], skipped: [] },
     [state, today],
   );
+  const organizerGroups = useMemo(
+    () => datedOrderGroups([...groups.open, ...groups.future]),
+    [groups],
+  );
   const progress = useMemo(
     () => (snapshot && today ? taskProgress(groups.completed, today, snapshot.timeZone) : null),
     [groups.completed, today, snapshot],
@@ -886,6 +993,11 @@ export function MobileApp({
   const pendingCount = activeRows.length;
   const hasPendingMoney =
     pendingReward + acknowledgedReward > 0 || pendingSpend > 0 || reversal !== 0;
+  async function organize(change: TaskAdjustment) {
+    if (!services.repository.organizeTask) throw new Error('请更新手机 App。');
+    if (!(await mutate(() => services.repository.organizeTask!(change), null)))
+      throw new Error('没有保存，请重试。');
+  }
   const taskList = (rows: MobileTaskRow[], idPrefix = 'mobile-task-', showNotes = true) => (
     <TaskList
       rows={rows}
@@ -902,7 +1014,10 @@ export function MobileApp({
           entryId = (await services.repository.enqueueCompletion(row.task.id, clock())).id;
         }, null);
         if (!saved || entryId === null) return;
-        if (__VALRECALL_PRIVATE_COMPANION_ASSETS__ && alive.current)
+        if (
+          (__VALRECALL_PRIVATE_COMPANION_ASSETS__ || snapshot?.personalCompanion?.enabled) &&
+          alive.current
+        )
           setCompanionCompletion({ ordinal, seq: ++companionSeq.current });
         const savedId: string = entryId;
         // Saved on the phone only: an estimate until the computer confirms it.
@@ -973,6 +1088,148 @@ export function MobileApp({
     setMessages((current) => ({ ...current, wallet: {} }));
     navigation.back();
   }
+
+  const birthdayWritable = birthdays.paired && !birthdays.busy;
+  const wishLeadMinutes = birthdayState?.settings.reminders.wishLeadMinutes ?? 5;
+  const discardBirthdayQuestion = (target: BirthdayEditorTarget) =>
+    target.mode === 'edit' ? '放弃对这个生日的修改？' : '放弃这份生日草稿？填写的内容将清空。';
+  const editorReturn = (target: BirthdayEditorTarget) =>
+    target.mode === 'edit' ? birthdayRowId(target.id) : MOBILE_ADD_BIRTHDAY_ID;
+
+  /** Opens the form for a birthday, or empty for a new one. A changed form is kept unless declined. */
+  function openBirthdayEditor(record: BirthdayRecord | null) {
+    if (!birthdayWritable) return;
+    const next: BirthdayEditorTarget = record
+      ? { mode: 'edit', id: record.id }
+      : { mode: 'create' };
+    if (
+      !record &&
+      !(birthdayEditor.dirty && birthdayEditor.matches(next)) &&
+      (birthdayState?.birthdays.length ?? 0) >= MAX_LIVE_BIRTHDAYS
+    ) {
+      setBirthdayError(`生日已有 ${MAX_LIVE_BIRTHDAYS} 个，不能再添加。`);
+      return;
+    }
+    setBirthdayError(null);
+    const kept = birthdayEditor.target;
+    if (birthdayEditor.dirty && !birthdayEditor.matches(next)) {
+      // Declined: the form shows what was typed before.
+      if (!confirmAction(discardBirthdayQuestion(kept))) {
+        navigation.go('birthday-edit', undefined, 'user', editorReturn(kept));
+        return;
+      }
+      birthdayEditor.open(next, record);
+    } else if (!birthdayEditor.dirty) birthdayEditor.open(next, record);
+    navigation.go('birthday-edit', undefined, 'user', editorReturn(next));
+  }
+
+  async function saveBirthday() {
+    if (!birthdayWritable) return;
+    const input = birthdayInputFrom(birthdayEditor.values);
+    const issues = birthdayInputIssues(input, birthdayToday);
+    birthdayEditor.setIssues(issues);
+    birthdayEditor.setError(null);
+    if (issues.length > 0) return;
+    const target = birthdayEditor.target;
+    try {
+      const record =
+        target.mode === 'create'
+          ? await birthdays.create(input)
+          : await birthdays.update(target.id, input);
+      if (!record || !alive.current) return;
+      birthdayEditor.reset();
+      setPageNotice({ page: 'birthdays', text: '已保存。' });
+      navigation.complete('birthday-edit', birthdayRowId(record.id));
+    } catch (failure) {
+      if (alive.current) birthdayEditor.setError(birthdayErrorText(failure, BIRTHDAY_SAVE_FAILED));
+    }
+  }
+
+  function discardBirthday() {
+    if (birthdayEditor.dirty && !confirmAction(discardBirthdayQuestion(birthdayEditor.target)))
+      return;
+    birthdayEditor.reset();
+    navigation.back();
+  }
+
+  async function deleteBirthday(record: BirthdayRecord) {
+    if (!birthdayWritable || !confirmAction(`删除「${record.name}」的生日？`)) return;
+    const failure = await birthdays.remove(record.id);
+    if (failure === undefined || !alive.current) return;
+    if (failure) {
+      setBirthdayError(failure);
+      return;
+    }
+    setBirthdayError(null);
+    if (birthdayEditor.matches({ mode: 'edit', id: record.id })) birthdayEditor.reset();
+    // The row is gone; the page heading takes the focus.
+    document.getElementById('mobile-page-heading')?.focus({ preventScroll: true });
+    announceCelebration('已删除。');
+  }
+
+  /**
+   * Asks first. Resolves with the error for the page that offered 清除, or null. Once cleared,
+   * the heading `focusId` of that page takes the focus from the 清除 that went away.
+   */
+  async function discardUnreadableBirthdays(focusId: string): Promise<string | null> {
+    const count = birthdayState?.invalidCount ?? 0;
+    if (count <= 0 || !confirmAction(`清除这 ${count} 条读取失败的生日？`)) return null;
+    const failure = await birthdays.discardUnreadable();
+    if (failure === null && alive.current) {
+      focusBirthdayHeading(focusId);
+      announceCelebration('已清除。');
+    }
+    return failure ?? null;
+  }
+
+  async function copyWish(record: BirthdayRecord) {
+    const copied = await birthdays.copy(record.wish);
+    if (!alive.current) return;
+    if (copied) {
+      setBirthdayError(null);
+      announceCelebration('已复制。');
+    } else setBirthdayError('祝福语没复制，请重试。');
+  }
+
+  /**
+   * Fills the task form with a one-off todo before the birthday, dated by the computer's time
+   * zone like every task. A task draft that is already filled stays as it is.
+   */
+  function addBirthdayTask(record: BirthdayRecord) {
+    if (!canEdit || !today) return;
+    if (taskDirty) {
+      setMessages((current) => ({
+        ...current,
+        tasks: { error: TASK_DRAFT_FIRST, form: 'add-task' },
+      }));
+    } else {
+      const plan = birthdayTaskPlan(record, today);
+      setMessages((current) => ({ ...current, tasks: {} }));
+      setRecurrence('specific_date');
+      setTitle(plan.title);
+      setScheduledDate(plan.date);
+    }
+    setOpenAddTask(true);
+    navigation.go('tasks');
+  }
+
+  useEffect(() => {
+    if (!openAddTask || page !== 'tasks') return;
+    setOpenAddTask(false);
+    navigation.go('add-task', undefined, 'system');
+  }, [openAddTask, page]);
+  useEffect(() => {
+    if (!pageNotice || page !== pageNotice.page) return;
+    setPageNotice(null);
+    announceCelebration(pageNotice.text);
+  }, [pageNotice, page]);
+  // The switch went off, here or through a sync: the pages close, except a form with changes.
+  useEffect(() => {
+    if (!birthdayState || birthdays.enabled) return;
+    if (page === 'birthdays' || (page === 'birthday-edit' && !birthdayEditor.dirty))
+      navigation.go('tasks', undefined, 'system');
+  }, [birthdayState, birthdays.enabled, page, birthdayEditor.dirty]);
+
   const feedback = (area: MobileTab) => {
     const value = messages[area];
     if (!value) return null;
@@ -1003,7 +1260,11 @@ export function MobileApp({
   };
 
   return (
-    <main ref={motion.shell} className={'mobile-shell' + (isSubpage(page) ? ' has-subpage' : '')}>
+    <main
+      data-page={page}
+      ref={motion.shell}
+      className={'mobile-shell' + (isSubpage(page) ? ' has-subpage' : '')}
+    >
       <header className={isSubpage(page) ? 'mobile-subpage-bar' : 'mobile-header'}>
         {isSubpage(page) && (
           <button type="button" className="mobile-text-button" onClick={() => navigation.back()}>
@@ -1011,9 +1272,16 @@ export function MobileApp({
             返回
           </button>
         )}
+        {page === 'tasks' && (snapshot?.personalCompanion || __VALRECALL_PUBLIC_RELEASE__) && (
+          <PersonalPortrait
+            profile={snapshot?.personalCompanion ?? null}
+            pose={companionCompletion ? 'done' : 'idle'}
+            small
+          />
+        )}
         {__VALRECALL_PRIVATE_COMPANION_ASSETS__ && (
           <MobileCompanion
-            active={page === 'tasks'}
+            active={page === 'tasks' && !snapshot?.personalCompanion}
             today={today}
             now={now}
             loadError={Boolean(loadError)}
@@ -1024,7 +1292,9 @@ export function MobileApp({
         )}
         <div>
           <h1 id="mobile-page-heading" tabIndex={-1}>
-            {pageNames[page]}
+            {page === 'birthday-edit' && birthdayEditor.target.mode === 'create'
+              ? '添加生日'
+              : pageNames[page]}
           </h1>
           {page === 'tasks' && (
             <p className="mobile-muted">
@@ -1040,18 +1310,41 @@ export function MobileApp({
           )}
           {page === 'settings' && <p className="mobile-muted">ValRecall · 手机伴侣</p>}
         </div>
-        {isFormPage(page) && (
+        {page === 'birthday-edit' ? (
           <button
             type="submit"
-            form={page === 'add-task' ? 'mobile-add-form' : 'mobile-spend-form'}
+            form={MOBILE_BIRTHDAY_FORM_ID}
             className="mobile-save-button"
-            disabled={
-              !canEdit ||
-              mutating ||
-              (page === 'add-task' ? !title.trim() : !spendAmount || available <= 0)
-            }
+            disabled={!birthdayWritable}
           >
-            {mutating ? '保存中…' : page === 'add-task' ? '保存任务' : '确认扣除'}
+            {birthdays.busy ? '保存中…' : '保存'}
+          </button>
+        ) : (
+          isFormPage(page) && (
+            <button
+              type="submit"
+              form={page === 'add-task' ? 'mobile-add-form' : 'mobile-spend-form'}
+              className="mobile-save-button"
+              disabled={
+                !canEdit ||
+                mutating ||
+                (page === 'add-task' ? !title.trim() : !spendAmount || available <= 0)
+              }
+            >
+              {mutating ? '保存中…' : page === 'add-task' ? '保存任务' : '确认扣除'}
+            </button>
+          )
+        )}
+        {page === 'birthdays' && (
+          <button
+            id={MOBILE_ADD_BIRTHDAY_ID}
+            type="button"
+            className="mobile-add-button"
+            disabled={!birthdayWritable}
+            onClick={() => openBirthdayEditor(null)}
+          >
+            <MobileIcon name="plus" />
+            添加生日
           </button>
         )}
         {page === 'tasks' && (
@@ -1083,9 +1376,12 @@ export function MobileApp({
                 ? '需要处理'
                 : pendingCount > 0
                   ? pendingCount + ' 条待同步'
-                  : snapshot
-                    ? '已同步'
-                    : '未连接电脑'}
+                  : !snapshot
+                    ? '未连接电脑'
+                    : // A switch-off still has to reach the computer.
+                      (birthdayState?.pendingCount ?? 0) > 0
+                      ? '生日待同步'
+                      : '已同步'}
           </span>
           <MobileIcon name="chevron" />
         </button>
@@ -1111,6 +1407,13 @@ export function MobileApp({
         seq={syncStatus?.seq ?? 0}
       />
 
+      {page === 'tasks' &&
+        services.client.taskOrganization === false &&
+        activeRows.some((row) => row.operation.kind === 'organize-task') && (
+          <p className="mobile-muted" role="status">
+            请更新电脑版以同步优先级和手动顺序。
+          </p>
+        )}
       {loadError && (
         <div className="mobile-error" role="alert">
           <p>{loadError}</p>
@@ -1158,6 +1461,9 @@ export function MobileApp({
           <div className="mobile-module-heading">
             <h2 id="mobile-current-heading">当前待办</h2>
             <span className="mobile-count">{state && !loadError ? groups.open.length : '—'}</span>
+            {canEdit && services.repository.organizeTask && (
+              <TaskOrganizer groups={organizerGroups} save={organize} />
+            )}
           </div>
           {!state || loadError ? (
             !loadError && <p className="mobile-empty">加载中…</p>
@@ -1216,6 +1522,13 @@ export function MobileApp({
               收起
             </button>
           </section>
+        )}
+        {birthdayState && birthdays.paired && birthdays.enabled && (
+          <MobileBirthdayModule
+            birthdays={birthdayState.birthdays}
+            today={birthdayToday}
+            onOpen={() => navigation.go('birthdays')}
+          />
         )}
         {snapshot && (
           <section className="mobile-module mobile-task-groups" aria-label="其他任务">
@@ -1426,6 +1739,64 @@ export function MobileApp({
         </button>
       </div>
 
+      {services.birthdays && (
+        <>
+          <div id="mobile-birthdays-page" className="mobile-page" hidden={page !== 'birthdays'}>
+            {birthdayLoadError && (
+              <div className="mobile-error" role="alert">
+                <p>{birthdayLoadError}</p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void birthdays.reload().then((next) => {
+                      if (next) focusBirthdayHeading('mobile-page-heading');
+                    })
+                  }
+                >
+                  重试
+                </button>
+              </div>
+            )}
+            {birthdayState && birthdays.paired && (
+              <MobileBirthdayList
+                state={birthdayState}
+                today={birthdayToday}
+                wishLeadMinutes={wishLeadMinutes}
+                dropped={birthdays.dropped}
+                busy={birthdays.busy}
+                canAddTask={canEdit}
+                rejectedCount={birthdays.rejectedCount}
+                publishError={birthdays.publishError}
+                error={birthdayError}
+                onRetryPublish={() =>
+                  void birthdays.retryPublish().then((done) => {
+                    if (done) focusBirthdayHeading('mobile-page-heading');
+                  })
+                }
+                onCopy={(record) => void copyWish(record)}
+                onEdit={(record) => openBirthdayEditor(record)}
+                onAddTask={addBirthdayTask}
+                onDelete={(record) => void deleteBirthday(record)}
+                onDiscardUnreadable={() =>
+                  void discardUnreadableBirthdays('mobile-page-heading').then((failure) => {
+                    if (alive.current) setBirthdayError(failure);
+                  })
+                }
+              />
+            )}
+          </div>
+          <div className="mobile-page" hidden={page !== 'birthday-edit'}>
+            <MobileBirthdayForm
+              editor={birthdayEditor}
+              wishLeadMinutes={wishLeadMinutes}
+              disabled={!birthdayWritable}
+              onSubmit={() => void saveBirthday()}
+              onDiscard={discardBirthday}
+            />
+          </div>
+        </>
+      )}
+
       <div className="mobile-page" hidden={__VALRECALL_PUBLIC_RELEASE__ || page !== 'wallet'}>
         {feedback('wallet')}
         <section className="mobile-module mobile-wallet" aria-labelledby="mobile-wallet-balance">
@@ -1626,6 +1997,13 @@ export function MobileApp({
             </details>
           </details>
         </section>
+        {services.birthdays && birthdaySettingsShown && (
+          <MobileBirthdaySettings
+            birthdays={birthdays}
+            announce={announceCelebration}
+            onDiscardUnreadable={() => discardUnreadableBirthdays(MOBILE_BIRTHDAY_SETTINGS_ID)}
+          />
+        )}
         <section className="mobile-module mobile-recovery" aria-labelledby="mobile-records-heading">
           <div className="mobile-module-heading">
             <div className="mobile-setting-heading">
@@ -1662,6 +2040,7 @@ export function MobileApp({
                             {
                               {
                                 'create-task': '新增',
+                                'organize-task': '整理待办',
                                 'spend-allowance': '扣款',
                                 'complete-task': '完成',
                                 'undo-task': '撤销完成',
@@ -1700,6 +2079,8 @@ export function MobileApp({
                           <p>
                             扣款 {entry.operation.amount} 元。{entry.operation.note}
                           </p>
+                        ) : entry.operation.kind === 'organize-task' ? (
+                          <p>调整顺序或优先级</p>
                         ) : (
                           <p>
                             操作日期：{entry.operation.date} · {entry.operation.timeZone}
@@ -1811,7 +2192,7 @@ export function MobileApp({
         className="mobile-celebration-status"
         role="status"
         aria-live="polite"
-        hidden={isSubpage(page) || !celebrationStatus}
+        hidden={(isSubpage(page) && page !== 'birthdays') || !celebrationStatus}
       >
         {celebrationStatus && <span key={celebrationStatus.seq}>{celebrationStatus.text}</span>}
       </p>

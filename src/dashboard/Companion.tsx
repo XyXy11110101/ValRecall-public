@@ -1,3 +1,5 @@
+import { PersonalPortrait } from '../companion/PersonalPortrait';
+import { usePersonalCompanion } from '../companion/use-personal-companion';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { useCompanionWardrobe } from '../companion/CompanionWardrobe';
@@ -263,6 +265,15 @@ export function Companion({
   layers,
   activeLayer,
 }: CompanionProps) {
+  const personal = usePersonalCompanion();
+  if (personal)
+    return (
+      <PersonalPortrait
+        profile={personal}
+        pose={placement === 'reaction' || allDone ? 'done' : 'idle'}
+        message={message ?? companionMessage(state, count, taskCount)}
+      />
+    );
   const visibleMessage =
     message === undefined ? companionMessage(state, count, taskCount) : message;
   if (!COMPANION_ASSETS_ENABLED) {
@@ -284,7 +295,11 @@ export function Companion({
           </div>
         )}
         <div className="companion-figure">
-          <div className="companion-abstract" aria-hidden="true" />
+          {__VALRECALL_PUBLIC_RELEASE__ ? (
+            <PersonalPortrait profile={null} pose={allDone ? 'done' : 'idle'} />
+          ) : (
+            <div className="companion-abstract" aria-hidden="true" />
+          )}
         </div>
       </Shell>
     );

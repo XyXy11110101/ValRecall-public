@@ -145,6 +145,26 @@ describe('ValRecall message validation', () => {
     ).toBe(true);
   });
 
+  it('accepts the two payload-free birthday messages only at the current version', () => {
+    for (const type of [
+      MESSAGE_TYPES.refreshBirthdayReminders,
+      MESSAGE_TYPES.sendTestBirthdayReminder,
+    ]) {
+      expect(type).toMatch(/^VALRECALL_(REFRESH|SEND_TEST)_BIRTHDAY_REMINDERS?$/);
+      expect(isValRecallMessage({ type, version: MESSAGE_PROTOCOL_VERSION })).toBe(true);
+      expect(isValRecallMessage({ type, version: 2 })).toBe(false);
+      expect(isValRecallMessage({ type })).toBe(false);
+    }
+    expect(MESSAGE_TYPES.refreshBirthdayReminders).toBe('VALRECALL_REFRESH_BIRTHDAY_REMINDERS');
+    expect(MESSAGE_TYPES.sendTestBirthdayReminder).toBe('VALRECALL_SEND_TEST_BIRTHDAY_REMINDER');
+    expect(
+      isValRecallMessage({
+        type: 'VALRECALL_REFRESH_BIRTHDAYS',
+        version: MESSAGE_PROTOCOL_VERSION,
+      }),
+    ).toBe(false);
+  });
+
   it('accepts null only for a validated source-only open request', () => {
     for (const payload of [
       {

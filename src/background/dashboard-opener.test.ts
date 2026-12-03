@@ -200,6 +200,62 @@ describe('dashboard focus-or-create service', () => {
     });
   });
 
+  it('navigates an existing dashboard to the birthday list for a birthday notice', async () => {
+    const browser = createApi([{ id: 4, windowId: 7, url: `${DASHBOARD_URL}?view=home` }]);
+
+    await expect(createDashboardOpener(browser.api)('birthdays')).resolves.toEqual({ ok: true });
+
+    expect(browser.update).toHaveBeenCalledWith(4, {
+      active: true,
+      url: `${DASHBOARD_URL}?view=birthdays`,
+    });
+  });
+
+  it('opens one birthday in its own route without reloading a dashboard that may hold edits', async () => {
+    const browser = createApi([{ id: 4, windowId: 7, url: `${DASHBOARD_URL}?view=birthdays` }]);
+    const open = createDashboardOpener(browser.api);
+
+    await expect(open({ view: 'birthdays', birthdayId: 'birthday-one' })).resolves.toEqual({
+      ok: true,
+    });
+    expect(browser.create).toHaveBeenCalledExactlyOnceWith({
+      url: `${DASHBOARD_URL}?view=birthdays&birthday=birthday-one`,
+      active: true,
+    });
+    expect(browser.update).not.toHaveBeenCalled();
+
+    const exact = createApi([
+      { id: 5, windowId: 8, url: `${DASHBOARD_URL}?view=birthdays&birthday=birthday-one` },
+    ]);
+    await createDashboardOpener(exact.api)({ view: 'birthdays', birthdayId: 'birthday-one' });
+    expect(exact.update).toHaveBeenCalledExactlyOnceWith(5, { active: true });
+    expect(exact.focusWindow).toHaveBeenCalledWith(8, { focused: true });
+    expect(exact.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses a birthday target whose id is not a sync id, before the library guard', async () => {
+    const browser = createApi();
+    const open = createDashboardOpener(browser.api);
+    for (const birthdayId of ['', 'a b', '../x', 'x'.repeat(101), 7]) {
+      await expect(
+        open({ view: 'birthdays', birthdayId } as unknown as Parameters<typeof open>[0]),
+      ).resolves.toEqual({ ok: false, error: '无法打开这个生日。' });
+    }
+    await expect(
+      open({ view: 'birthdays' } as unknown as Parameters<typeof open>[0]),
+    ).resolves.toEqual({ ok: false, error: '无法打开这个生日。' });
+    expect(browser.query).not.toHaveBeenCalled();
+    expect(browser.create).not.toHaveBeenCalled();
+  });
+
+  it('reports a failed birthday open with its own message', async () => {
+    const browser = createApi();
+    browser.query.mockRejectedValue('no tabs');
+    await expect(
+      createDashboardOpener(browser.api)({ view: 'birthdays', birthdayId: 'birthday-one' }),
+    ).resolves.toEqual({ ok: false, error: '生日无法打开，请重试。' });
+  });
+
   it('uses the last explicit notification destination while ignoring later toolbar opens', async () => {
     let releaseFirstUpdate!: () => void;
     const browser = createApi([{ id: 4, windowId: 7, url: `${DASHBOARD_URL}?view=library` }]);

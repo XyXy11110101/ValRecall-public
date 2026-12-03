@@ -26,6 +26,14 @@ export {
 export { ValRecallRepository, type ValRecallRepositoryOptions } from './repository';
 export { SyncRepository, type AtomicTaskChange } from './sync-repository';
 export {
+  BIRTHDAY_SETTINGS_ROW_ID,
+  BirthdayRepository,
+  type BirthdayList,
+  type BirthdayReplicaMerge,
+  type BirthdayRepositoryOptions,
+  type StoredBirthdayReplica,
+} from './birthdays';
+export {
   isImageLearningItem,
   isTextLearningItem,
   isVideoLearningItem,

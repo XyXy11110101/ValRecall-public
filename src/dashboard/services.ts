@@ -1,8 +1,12 @@
-import { ValRecallRepository } from '../database';
+import { BirthdayRepository, ValRecallRepository } from '../database';
 import { FsrsService, type FsrsSchedulerConfiguration, type ShortTermReviewMode } from '../fsrs';
+import { createBirthdayFeatureStore } from '../shared/birthday-feature';
 import type { Card, Rating, ReviewLog } from 'ts-fsrs';
 
 export const repository = new ValRecallRepository();
+export const birthdayRepository = new BirthdayRepository(repository);
+/** The birthday switch as this page knows it. */
+export const birthdayFeature = createBirthdayFeatureStore(() => birthdayRepository.getSettings());
 const fsrsServices = new Map<ShortTermReviewMode, FsrsService>();
 
 export function fsrsServiceForMode(mode: ShortTermReviewMode): FsrsService {
@@ -25,21 +29,20 @@ export async function loadMostRecentSchedulingDiagnostic(
   mode: ShortTermReviewMode,
 ): Promise<SchedulingDiagnostic | null> {
   const items = await repository.listItems();
-  const candidates = items
-    .flatMap((item) =>
-      item.reviewHistory.map((review) => ({
-        item,
-        review,
-      })),
-    )
-    .sort((left, right) => right.review.reviewedAt.getTime() - left.review.reviewedAt.getTime());
-  const mostRecent = candidates[0];
-  if (!mostRecent) return null;
-  return {
-    itemId: mostRecent.item.id,
-    card: mostRecent.item.fsrsCard,
-    latestRating: mostRecent.review.log.rating,
-    latestLog: mostRecent.review.log,
-    configuration: fsrsServiceForMode(mode).getConfiguration(),
-  };
+  // The repository returns each item's history newest first.
+  let latest: SchedulingDiagnostic | null = null;
+  let latestTime = -Infinity;
+  for (const item of items) {
+    const review = item.reviewHistory[0];
+    if (!review || review.reviewedAt.getTime() <= latestTime) continue;
+    latestTime = review.reviewedAt.getTime();
+    latest = {
+      itemId: item.id,
+      card: item.fsrsCard,
+      latestRating: review.log.rating,
+      latestLog: review.log,
+      configuration: fsrsServiceForMode(mode).getConfiguration(),
+    };
+  }
+  return latest;
 }

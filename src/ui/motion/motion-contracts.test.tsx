@@ -178,7 +178,7 @@ describe('motion foundation CSS contract', () => {
   });
 
   it('does not couple motion to schema, FSRS, or new extension authority', () => {
-    expect(migrationsSource).toContain('export const DATABASE_VERSION = 6');
+    expect(migrationsSource).toContain('export const DATABASE_VERSION = 7');
     expect(`${migrationsSource}\n${fsrsSource}`).not.toContain('ui/motion');
     expect(reviewCompanionSource).not.toContain('Math.random');
     expect(reviewCompanionSource).not.toContain('setTimeout');

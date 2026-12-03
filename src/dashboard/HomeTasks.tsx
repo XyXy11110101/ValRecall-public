@@ -1,3 +1,8 @@
+import { companionImage, newCompanion } from '../companion/personal';
+import { companionIconPath } from '../companion/wardrobe';
+import { useCompanionWardrobe } from '../companion/CompanionWardrobe';
+import { blobToBase64 } from '../database/backup';
+import { usePersonalCompanion } from '../companion/use-personal-companion';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { DailyTask, LearningItem, TaskOccurrence } from '../database';
 import type { HomeTaskOverview } from '../models/task-overview';
@@ -170,6 +175,53 @@ export function HomeTasks({
   const [noteDraft, setNoteDraft] = useState<{ key: string; text: string } | null>(null);
   const noteEditing = noteDraft !== null && noteDraft.key === workingKey;
   const noteText = noteEditing ? noteDraft.text : (working?.note ?? '');
+  const personal = usePersonalCompanion();
+  const focusTitle = workingRow?.task.title;
+  const workingReady = Boolean(working);
+  const wardrobe = useCompanionWardrobe();
+  const outfit =
+    __VALRECALL_PRIVATE_COMPANION_ASSETS__ && workingRow
+      ? wardrobe.outfitFor(workingRow.localDate)
+      : null;
+  useEffect(() => {
+    const host = window.valRecallDesktop;
+    if (!host || !workingReady) return;
+    const p = personal ?? newCompanion();
+    if (!workingKey || !focusTitle) {
+      host.focus(null);
+      return;
+    }
+    const session = {
+      key: workingKey,
+      title: focusTitle,
+      text: noteText || p.lines.focus || focusTitle,
+      image: p.enabled ? companionImage(p, 'focus') : '',
+    };
+    host.focus(session);
+    if (!personal && outfit) {
+      const controller = new AbortController();
+      void fetch(companionIconPath(outfit, 'default'), { signal: controller.signal })
+        .then((r) => (r.ok ? r.blob() : Promise.reject()))
+        .then(blobToBase64)
+        .then((data) => {
+          if (!controller.signal.aborted)
+            host.focus({ ...session, image: 'data:image/png;base64,' + data });
+        })
+        .catch(() => undefined);
+      return () => controller.abort();
+    }
+  }, [workingKey, focusTitle, noteText, personal, workingReady, outfit]);
+  useEffect(() => {
+    const command = (e: Event) => {
+      const detail = (e as CustomEvent<{ key: string; command: string }>).detail;
+      if (!workingRow || detail.key !== workingKey) return;
+      e.preventDefault();
+      if (detail.command === 'finish') void toggle(workingRow, 'working');
+      if (detail.command === 'release') void putDown();
+    };
+    window.addEventListener('valrecall-focus-command', command);
+    return () => window.removeEventListener('valrecall-focus-command', command);
+  });
   // The same for the plan: present while it is being edited, and after a failed save.
   // `unfinished`: a time is half typed. It has no value yet, so the plan alone cannot show it.
   const [planDraft, setPlanDraft] = useState<{

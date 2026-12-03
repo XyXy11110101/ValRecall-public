@@ -60,3 +60,6 @@ export function probeResponse(request: unknown): { version: 1; type: 'probe'; me
 
 /** Invalid durable synchronization metadata must stop automatic attempts. */
 export class SyncDataError extends Error {}
+
+/** The desktop's sync epoch changed inside a write, so nothing was written. */
+export class SyncEpochError extends Error {}

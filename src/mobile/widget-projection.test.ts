@@ -69,7 +69,10 @@ function state(tasks: DailyTask[] = []): MobileState {
   };
 }
 
-type TaskAction = Exclude<SyncOperation, { kind: 'create-task' | 'spend-allowance' }>['kind'];
+type TaskAction = Exclude<
+  SyncOperation,
+  { kind: 'create-task' | 'spend-allowance' | 'organize-task' }
+>['kind'];
 function action(
   kind: TaskAction,
   taskId: string,
@@ -132,8 +135,8 @@ describe('Android widget display projection', () => {
       next: null,
     });
     expect(day(source).rows.map((row) => row.taskId)).toEqual([
-      'normal-early',
       'high-later',
+      'normal-early',
       'third',
       'fourth',
       'last',
@@ -301,7 +304,7 @@ describe('Android widget display projection', () => {
       expect(entry).toMatchObject({
         total: 0,
         rows: [],
-        next: { taskId: 'next', occurrenceDate: '2027-01-01' },
+        next: { taskId: 'next-later-time', occurrenceDate: '2027-01-01' },
       });
     }
   });

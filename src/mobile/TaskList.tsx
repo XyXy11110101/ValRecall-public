@@ -1,21 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MobileTaskRow } from './task-presentation';
 
-function Notes({ text }: { text: string }) {
-  const [expanded, setExpanded] = useState(false);
-  return (
-    <button
-      type="button"
-      className={'mobile-notes' + (expanded ? ' is-expanded' : '')}
-      aria-expanded={expanded}
-      aria-label={expanded ? '收起备注' : '展开备注'}
-      onClick={() => setExpanded(!expanded)}
-    >
-      {text}
-    </button>
-  );
-}
-
 export function TaskList({
   rows,
   disabled,
@@ -33,6 +18,7 @@ export function TaskList({
   idPrefix?: string;
   showNotes?: boolean;
 }) {
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const list = useRef<HTMLUListElement>(null);
   useEffect(() => {
     const dismiss = (event: PointerEvent | KeyboardEvent) => {
@@ -57,6 +43,8 @@ export function TaskList({
     <ul className="mobile-task-list" ref={list}>
       {rows.map((row) => {
         const { task } = row;
+        const key = task.id + ':' + row.date;
+        const expanded = expandedId === key;
         const done = row.state === 'completed';
         const skipped = row.state === 'skipped';
         const action = done ? 'undo-task' : skipped ? 'restore-task' : 'cancel-task';
@@ -88,43 +76,70 @@ export function TaskList({
               >
                 <span className="mobile-checkbox" aria-hidden="true" />
               </button>
+            ) : done ? (
+              <button
+                className="mobile-complete mobile-undo"
+                disabled={disabled}
+                aria-label={task.title + '：撤销完成'}
+                onClick={() => onAction(row, 'undo-task')}
+              >
+                ✓
+              </button>
             ) : (
               <span className="mobile-task-symbol" aria-hidden="true">
                 {done ? '✓' : skipped ? '−' : '·'}
               </span>
             )}
             <div className="mobile-task-copy">
-              <h3>{task.title}</h3>
-              {showNotes && task.notes && <Notes text={task.notes} />}
-              <p className="mobile-task-meta">
-                {[
-                  done
-                    ? new Intl.DateTimeFormat('zh-CN', {
-                        timeZone,
-                        dateStyle: 'short',
-                        timeStyle: 'short',
-                      }).format(new Date(row.completedAt!))
-                    : task.recurrence === 'specific_date'
-                      ? row.date
-                      : task.recurrence === 'daily'
-                        ? '每天'
-                        : '每周指定星期',
-                  !done ? task.scheduledTime : null,
-                  !done && task.priority !== 'normal'
-                    ? task.priority === 'high'
-                      ? '优先'
-                      : '稍后'
-                    : null,
-                  row.pending ? '待同步' : null,
-                  done && !row.pending
-                    ? __VALRECALL_PUBLIC_RELEASE__ || row.rewardAmount == null
-                      ? '已确认'
-                      : '已确认 +' + row.rewardAmount + ' 元'
-                    : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </p>
+              <h3>
+                <button
+                  className="task-disclosure"
+                  aria-expanded={expanded}
+                  onClick={() => setExpandedId(expanded ? null : key)}
+                >
+                  <span>{task.title}</span>
+                  {!done && task.priority !== 'normal' && (
+                    <small className={'task-flag ' + task.priority}>
+                      {task.priority === 'high' ? '高' : '低'}
+                    </small>
+                  )}
+                  {!done && task.scheduledTime && <time>{task.scheduledTime}</time>}
+                </button>
+              </h3>
+              {expanded && showNotes && (
+                <p className="task-expanded-note">{task.notes ?? '暂无备注。'}</p>
+              )}
+              {(expanded || done || row.pending || row.state === 'future') && (
+                <p className="mobile-task-meta">
+                  {[
+                    done
+                      ? new Intl.DateTimeFormat('zh-CN', {
+                          timeZone,
+                          dateStyle: 'short',
+                          timeStyle: 'short',
+                        }).format(new Date(row.completedAt!))
+                      : task.recurrence === 'specific_date'
+                        ? row.date
+                        : task.recurrence === 'daily'
+                          ? '每天'
+                          : '每周指定星期',
+                    !done ? task.scheduledTime : null,
+                    !done && task.priority !== 'normal'
+                      ? task.priority === 'high'
+                        ? '优先'
+                        : '稍后'
+                      : null,
+                    row.pending ? '待同步' : null,
+                    done && !row.pending
+                      ? __VALRECALL_PUBLIC_RELEASE__ || row.rewardAmount == null
+                        ? '已确认'
+                        : '已确认 +' + row.rewardAmount + ' 元'
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              )}
             </div>
             <details className="mobile-task-more">
               <summary aria-label={task.title + '：更多操作'}>

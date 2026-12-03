@@ -252,6 +252,15 @@ describe('sync request boundary', () => {
     expect(() => readSyncRequest(request)).toThrow();
   });
 
+  it('keeps the birthday flag on a pull and rejects every other value of it', () => {
+    const base = { version: 2, type: 'pull', epoch: 'epoch-one', token: null, cursor: 0 };
+    expect(readSyncRequest({ ...base, birthdays: 1 })).toEqual({ ...base, birthdays: 1 });
+    expect(readSyncRequest(base)).not.toHaveProperty('birthdays');
+    for (const birthdays of [0, 2, true, '1', null, {}]) {
+      expect(() => readSyncRequest({ ...base, birthdays })).toThrow();
+    }
+  });
+
   it('reconstructs the pull allowlist', () => {
     expect(
       readSyncRequest({
@@ -371,5 +380,102 @@ describe('wallet, receipt and snapshot guards', () => {
         occurrences: [{ taskId: 'one', date: '2026-10-11', revision: {} }],
       }),
     ).toThrow();
+  });
+});
+
+describe('birthdays request boundary', () => {
+  const record = {
+    id: 'birthday-one',
+    schemaVersion: 1,
+    deleted: false,
+    createdAt: AT,
+    updatedAt: AT,
+    name: '妈妈',
+    month: 2,
+    day: 29,
+    birthYear: null,
+    wish: '生日快乐\n身体健康',
+    note: null,
+    wishReminder: true,
+  };
+  const tombstone = { id: 'birthday-two', schemaVersion: 1, deleted: true, updatedAt: AT };
+  const settings = {
+    version: 1,
+    feature: { enabled: true, updatedAt: AT },
+    reminders: {
+      dailyTime: '09:00',
+      dayBefore: true,
+      weekBefore: false,
+      wishLeadMinutes: 5,
+      updatedAt: AT,
+    },
+  };
+  function request(entries: unknown, replica: Record<string, unknown> = {}) {
+    return {
+      version: 2,
+      type: 'birthdays',
+      epoch: 'epoch-one',
+      replica: { version: 1, entries, settings, ...replica },
+    };
+  }
+
+  it('accepts records, tombstones and settings and keeps only their known fields', () => {
+    expect(readSyncRequest(request([{ ...record, extra: true }, tombstone]))).toEqual({
+      version: 2,
+      type: 'birthdays',
+      epoch: 'epoch-one',
+      replica: { version: 1, entries: [record, tombstone], settings },
+      skipped: [],
+    });
+  });
+
+  it('accepts exactly the batch limit and rejects one more', () => {
+    const entries = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({ ...tombstone, id: `birthday-${index}` }));
+    expect(readSyncRequest(request(entries(SYNC_BATCH_LIMIT)))).toMatchObject({
+      replica: { entries: entries(SYNC_BATCH_LIMIT) },
+    });
+    expect(() => readSyncRequest(request(entries(SYNC_BATCH_LIMIT + 1)))).toThrow();
+  });
+
+  it.each([
+    { version: 1, type: 'birthdays', epoch: 'epoch-one', replica: { version: 1, entries: [] } },
+    { version: 2, type: 'birthdays', replica: { version: 1, entries: [], settings: null } },
+    { version: 2, type: 'birthdays', epoch: 'epoch-one' },
+    { version: 2, type: 'birthdays', epoch: 'epoch-one', replica: [] },
+    { version: 2, type: 'birthdays', epoch: 'epoch-one', replica: { version: 2, entries: [] } },
+    { version: 2, type: 'birthdays', epoch: 'epoch-one', replica: { version: 1, entries: {} } },
+    { version: 2, type: 'birthdays', epoch: 'epoch-one', replica: { version: 1 } },
+  ])('rejects a malformed envelope %#', (value) => {
+    expect(() => readSyncRequest(value)).toThrow();
+  });
+
+  it('lists entries that fail the reader by id, once, and drops those without an id', () => {
+    const parsed = readSyncRequest(
+      request([
+        { ...record, id: 'birthday-z', name: '' },
+        { ...record, id: 'birthday-a', month: 13 },
+        { ...record, id: 'birthday-a', day: 0 },
+        { ...record, id: 'birthday-kept', schemaVersion: 2 },
+        { ...record, id: 'birthday-kept' },
+        { ...record, id: '../bad' },
+        { ...tombstone, updatedAt: 'yesterday' },
+        null,
+        'text',
+        record,
+      ]),
+    );
+    expect(parsed).toMatchObject({
+      skipped: ['birthday-a', 'birthday-two', 'birthday-z'],
+      replica: { entries: [{ ...record, id: 'birthday-kept' }, record] },
+    });
+  });
+
+  it('treats settings that fail the reader as none', () => {
+    for (const bad of [undefined, null, 'on', { ...settings, version: 2 }]) {
+      expect(readSyncRequest(request([], { settings: bad }))).toMatchObject({
+        replica: { settings: null },
+      });
+    }
   });
 });

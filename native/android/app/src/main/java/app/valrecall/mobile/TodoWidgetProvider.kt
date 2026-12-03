@@ -18,6 +18,7 @@ import androidx.annotation.RequiresApi
 import androidx.core.net.toUri
 import java.time.Instant
 import java.time.ZoneId
+import java.time.ZonedDateTime
 
 class TodoWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = renderAll(context, manager, ids)
@@ -46,9 +47,25 @@ class TodoWidgetProvider : AppWidgetProvider() {
 
         private fun renderAll(context: Context, manager: AppWidgetManager, ids: IntArray) {
             val display = WidgetPolicy.display(WidgetStore(context).read())
-            val model = WidgetPresentation.model(display)
+            val model = WidgetPresentation.withBirthday(WidgetPresentation.model(display), birthdayLine(context))
             ids.forEach { render(context, manager, it, model) }
             scheduleDayChange(context, display)
+        }
+
+        /** By the phone's own date. Any failure leaves the line out and the tasks as they are. */
+        private fun birthdayLine(context: Context): String? = try {
+            val stored = BirthdayStore(context).readRules()
+            if (stored is StoredRules.Found) BirthdayRules.widgetLine(stored.rules, BirthdaySchedule.moment(ZonedDateTime.now()).date)
+            else null
+        } catch (_: Exception) {
+            null
+        }
+
+        /** After header(): medium shows the birthday line in the bubble, large and API 26–30 after the date. */
+        internal fun birthday(views: RemoteViews, model: WidgetModel, size: WidgetSize) {
+            if (model.birthday == null) return
+            views.setTextViewText(R.id.widget_bubble, WidgetPresentation.bubbleText(model, size))
+            views.setTextViewText(R.id.widget_date, WidgetPresentation.dateText(model, size))
         }
 
         private fun render(context: Context, manager: AppWidgetManager, id: Int, model: WidgetModel) {
@@ -177,6 +194,7 @@ class TodoWidgetProvider : AppWidgetProvider() {
         private fun legacy(context: Context, manager: AppWidgetManager, id: Int, model: WidgetModel): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.todo_widget)
             header(context, views, id, model)
+            birthday(views, model, WidgetSize.LARGE)
             views.removeAllViews(R.id.widget_rows)
             val options = manager.getAppWidgetOptions(id)
             val portrait = context.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
@@ -214,6 +232,7 @@ private object Widget31 {
         if (size == WidgetSize.COMPACT) return TodoWidgetProvider.compactViews(context, id, model)
         val views = RemoteViews(context.packageName, if (size == WidgetSize.LARGE) R.layout.todo_widget_large else R.layout.todo_widget_medium)
         TodoWidgetProvider.header(context, views, id, model)
+        TodoWidgetProvider.birthday(views, model, size)
         TodoWidgetProvider.emptyArea(context, views, id, model)
         val items = RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(3)
         model.rows.forEach { row ->

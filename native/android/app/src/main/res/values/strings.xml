@@ -4,6 +4,8 @@
     <string name="widget_name">ValRecall 待办</string>
     <string name="widget_description">今天和逾期的待办</string>
     <string name="widget_add">添加待办</string>
+    <string name="birthday_channel">生日提醒</string>
+    <string name="birthday_wish_channel">卡点提醒</string>
     <string name="widget_preview_bubble">还有 3 项</string>
     <string name="widget_preview_date">10月27日 周二</string>
     <string name="widget_preview_progress" translatable="false">2/5</string>

@@ -84,6 +84,61 @@ class NativePolicyTest {
         }
     }
 
+    private fun request(type: String, payload: JSONObject): String =
+        JSONObject().put("id", "req-1").put("type", type).put("payload", payload).toString()
+
+    @Test fun notificationRequestsTakeOnlyAnEmptyPayload() {
+        listOf("notifications.status", "notifications.request", "notifications.test", "notifications.settings").forEach { type ->
+            assertEquals(type, NativePolicy.parseRequest(request(type, JSONObject())).type)
+            assertThrows(type, Exception::class.java) { NativePolicy.parseRequest(request(type, JSONObject().put("url", "https://example.org"))) }
+        }
+        assertThrows(Exception::class.java) { NativePolicy.parseRequest(request("notifications.post", JSONObject())) }
+    }
+
+    private fun rules(): JSONObject = JSONObject().put("version", 1).put("enabled", true).put("dailyTime", "09:00")
+        .put("dayBefore", true).put("weekBefore", false).put("wishLeadMinutes", 5)
+        .put("birthdays", org.json.JSONArray().put(JSONObject().put("id", "birthday-one").put("name", "妈妈")
+            .put("month", 3).put("day", 5).put("wishReminder", true)))
+
+    @Test fun birthdayPublishPassesWithAnyRowsButOnlyAValidEnvelope() {
+        val payload = JSONObject().put("sequence", 1).put("rules", rules())
+        assertEquals("birthdays.publish", NativePolicy.parseRequest(request("birthdays.publish", payload)).type)
+        // A bad row is dropped when the request is handled, so the page still gets its reply.
+        payload.getJSONObject("rules").getJSONArray("birthdays").put(JSONObject().put("id", "bad id")).put("not a row")
+        assertEquals("birthdays.publish", NativePolicy.parseRequest(request("birthdays.publish", payload)).type)
+        listOf(
+            JSONObject().put("sequence", 0).put("rules", rules()),
+            JSONObject().put("sequence", "1").put("rules", rules()),
+            JSONObject().put("sequence", 1).put("rules", rules()).put("extra", true),
+            JSONObject().put("sequence", 1).put("rules", rules().put("version", 2)),
+            JSONObject().put("sequence", 1).put("rules", rules().put("dailyTime", "24:00")),
+            JSONObject().put("sequence", 1).put("rules", rules().put("wishLeadMinutes", 61)),
+            JSONObject().put("sequence", 1).put("rules", rules().put("enabled", "true")),
+            JSONObject().put("sequence", 1).put("rules", rules().put("birthdays", JSONObject())),
+            JSONObject().put("sequence", 1),
+        ).forEach { invalid ->
+            assertThrows(invalid.toString(), Exception::class.java) { NativePolicy.parseRequest(request("birthdays.publish", invalid)) }
+        }
+    }
+
+    @Test fun clipboardTakesOneToFiveHundredUtf16Units() {
+        fun clip(text: Any) = request("clipboard.write", JSONObject().put("text", text))
+        val cake = "🎂"
+        assertEquals(2, cake.length)
+        listOf("a", "字".repeat(500), cake.repeat(250), "生日快乐\n妈妈").forEach { text ->
+            assertEquals(text, NativePolicy.parseRequest(clip(text)).payload.getString("text"))
+        }
+        // A surrogate pair counts as two units, as it does on the web.
+        listOf("", "字".repeat(501), cake.repeat(250) + "a", cake.repeat(251), 5, true, JSONObject.NULL).forEach { text ->
+            assertThrows(text.toString(), Exception::class.java) { NativePolicy.parseRequest(clip(text)) }
+        }
+        assertThrows(Exception::class.java) {
+            NativePolicy.parseRequest(request("clipboard.write", JSONObject().put("text", "a").put("label", "ValRecall")))
+        }
+        assertThrows(Exception::class.java) { NativePolicy.parseRequest(request("clipboard.write", JSONObject())) }
+        assertEquals(500, NativePolicy.CLIPBOARD_TEXT_MAX)
+    }
+
     @Test fun bridgeBoundsSyncBatchAndTokenEncoding() {
         val request = JSONObject().put("id", "sync-1").put("type", "sync")
             .put("payload", JSONObject().put("operations", org.json.JSONArray(List(51) { JSONObject() })))

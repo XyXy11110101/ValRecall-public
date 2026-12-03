@@ -439,7 +439,7 @@ describe('mobile tasks and confirmed allowance UI', () => {
     expect(container.querySelector('.mobile-sr-only[role="status"]')?.textContent).toBe('');
   });
 
-  it('reuses desktop time then priority order without mutating the cached task order', async () => {
+  it('reuses desktop priority then time order without mutating the cached task order', async () => {
     data.snapshot!.tasks = [
       { task: task('normal', '普通'), revision: 'r1' },
       { task: { ...task('high', '优先'), priority: 'high' }, revision: 'r2' },
@@ -447,8 +447,10 @@ describe('mobile tasks and confirmed allowance UI', () => {
     ];
     await render();
     expect(
-      [...container.querySelectorAll('.mobile-task h3')].map((node) => node.textContent),
-    ).toEqual(['早晨', '优先', '普通']);
+      [...container.querySelectorAll('.mobile-task .task-disclosure > span')].map(
+        (node) => node.textContent,
+      ),
+    ).toEqual(['优先', '早晨', '普通']);
     expect(data.snapshot!.tasks.map(({ task: entry }) => entry.id)).toEqual([
       'normal',
       'high',
@@ -1311,9 +1313,12 @@ describe('mobile tasks and confirmed allowance UI', () => {
   it('expands long notes and automatically syncs a short burst of saved work', async () => {
     data.snapshot!.tasks[0]!.task.notes = '很长的备注\n'.repeat(30);
     await render();
-    expect(button('展开备注').getAttribute('aria-expanded')).toBe('false');
-    await click('展开备注');
-    expect(button('收起备注').classList.contains('is-expanded')).toBe(true);
+    const title = container.querySelector<HTMLButtonElement>('.mobile-today .task-disclosure')!;
+    expect(title.getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelector('.task-expanded-note')).toBeNull();
+    await act(async () => title.click());
+    expect(title.getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelector('.task-expanded-note')?.textContent).toContain('很长的备注');
     await click('读书：标记完成');
     expect(container.querySelector('.mobile-completed')?.textContent).toContain('读书');
     expect(services.client.sync).toHaveBeenCalledTimes(1);

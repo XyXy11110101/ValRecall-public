@@ -38,10 +38,33 @@ describe('widget navigation boundary', () => {
       expect(readWidgetNavigation(value)).toBeNull();
     }
   });
+  it('accepts a version 2 birthday target with a sync id or none', () => {
+    const birthday = { version: 2, id: 'intent-2', kind: 'birthday', birthdayId: 'birthday-one' };
+    expect(readWidgetNavigation(birthday)).toEqual(birthday);
+    expect(readWidgetNavigation({ ...birthday, birthdayId: null })).toEqual({
+      ...birthday,
+      birthdayId: null,
+    });
+    for (const value of [
+      { ...birthday, birthdayId: 'not a sync id' },
+      { ...birthday, birthdayId: 'b'.repeat(101) },
+      { ...birthday, birthdayId: 7 },
+      { ...birthday, kind: 'task' },
+      { ...birthday, id: 'intent 2' },
+      { ...birthday, extra: true },
+      { version: 2, kind: 'birthday', birthdayId: 'birthday-one' },
+      { ...birthday, version: 3 },
+      { ...target, version: 2 },
+      { ...target, kind: 'birthday', birthdayId: 'birthday-one' },
+    ]) {
+      expect(readWidgetNavigation(value)).toBeNull();
+    }
+  });
   it('preserves opaque task identities accepted by existing synced snapshots', () => {
     const value = { ...target, taskId: '学习:第1章/任务' };
     expect(readWidgetNavigation(value)).toEqual(value);
-    expect(readWidgetNavigation({ ...target, taskId: '课'.repeat(512) })?.taskId).toHaveLength(512);
+    const long = readWidgetNavigation({ ...target, taskId: '课'.repeat(512) });
+    expect(long?.version === 1 ? long.taskId : null).toHaveLength(512);
   });
 });
 

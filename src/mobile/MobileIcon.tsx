@@ -11,7 +11,8 @@ export function MobileIcon({
     | 'sync'
     | 'check'
     | 'history'
-    | 'help';
+    | 'help'
+    | 'birthday';
 }) {
   return (
     <svg
@@ -64,6 +65,13 @@ export function MobileIcon({
         <>
           <circle cx="12" cy="12" r="9" />
           <path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4M12 17h.01" />
+        </>
+      )}
+      {name === 'birthday' && (
+        <>
+          <path d="M4 20h16M5 20v-7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7" />
+          <path d="M5 15.5c1.2 1 2.3 1 3.5 0s2.3-1 3.5 0 2.3 1 3.5 0 2.3-1 3.5 0" />
+          <path d="M12 11V8M12 5.5v.01" />
         </>
       )}
     </svg>

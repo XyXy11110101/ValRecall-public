@@ -1,3 +1,4 @@
+import { PersonalCompanionSettings } from './PersonalCompanionSettings';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Rating, State } from 'ts-fsrs';
 
@@ -25,6 +26,8 @@ import { useEditProtection } from '../shared/edit-protection';
 import { SyncSettings } from './SyncSettings';
 import { TaskTrialSettings } from './TaskTrialSettings';
 import { TypographySettings } from './TypographySettings';
+import { BirthdaySettingsCard } from './BirthdaySettingsCard';
+import type { BirthdaySettings } from '../models/birthday-replica';
 
 export type SettingsCategory = 'general' | 'daily-plan' | 'reminders' | 'advanced';
 
@@ -49,6 +52,8 @@ export function SettingsView({
   onOpenWardrobe,
   initialCategory = 'general',
   diagnosticLoader = loadMostRecentSchedulingDiagnostic,
+  onBirthdaySettingsChanged,
+  dataRevision = 0,
 }: {
   preferences: ValRecallPreferences;
   onSaved: (preferences: ValRecallPreferences) => void;
@@ -57,6 +62,10 @@ export function SettingsView({
   onOpenWardrobe?: (() => void) | undefined;
   initialCategory?: SettingsCategory;
   diagnosticLoader?: (mode: ShortTermReviewMode) => Promise<SchedulingDiagnostic | null>;
+  /** The birthday card wrote new settings. */
+  onBirthdaySettingsChanged?: (settings: BirthdaySettings) => void;
+  /** The page's data revision, so the birthday card follows changes made elsewhere. */
+  dataRevision?: number;
 }) {
   const [values, setValues] = useState(preferences);
   const [saved, setSaved] = useState(false);
@@ -291,6 +300,7 @@ export function SettingsView({
             : category === 'general' && <SyncSettings />}
           <div className="card stack">
             <h3 tabIndex={-1}>常规</h3>
+            {category === 'general' && <PersonalCompanionSettings />}
             <label className="field">
               <span>默认学习目标</span>
               <select
@@ -613,6 +623,12 @@ export function SettingsView({
               </button>
             </div>
           </div>
+          {/* After the first card, whose heading stays the panel's focus target. Mounted with the
+              hidden panel like the fields above, so unsaved edits outlast a tab change. */}
+          <BirthdaySettingsCard
+            revision={dataRevision}
+            {...(onBirthdaySettingsChanged ? { onSettingsChanged: onBirthdaySettingsChanged } : {})}
+          />
         </div>
         <div
           className="settings-category-panel motion-state-change"

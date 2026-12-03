@@ -1,4 +1,4 @@
-import { isRecord } from '../sync/protocol';
+import { isRecord, isSyncId } from '../sync/protocol';
 import type { nativeRequest } from './bridge';
 import type { WidgetProjection } from './widget-projection';
 
@@ -11,10 +11,33 @@ export interface WidgetNavigation {
   occurrenceDate: string | null;
 }
 
+/** A tapped birthday notification: that birthday, or the list when the id is null. */
+export interface WidgetBirthdayNavigation {
+  version: 2;
+  id: string;
+  kind: 'birthday';
+  birthdayId: string | null;
+}
+
+export type WidgetTarget = WidgetNavigation | WidgetBirthdayNavigation;
+
 const identifier = (value: unknown): value is string =>
   typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 
-export function readWidgetNavigation(value: unknown): WidgetNavigation | null {
+function readBirthdayNavigation(value: Record<string, unknown>): WidgetBirthdayNavigation | null {
+  if (
+    Object.keys(value).sort().join(',') !== 'birthdayId,id,kind,version' ||
+    !identifier(value.id) ||
+    value.kind !== 'birthday' ||
+    (value.birthdayId !== null && !isSyncId(value.birthdayId))
+  )
+    return null;
+  return { version: 2, id: value.id, kind: 'birthday', birthdayId: value.birthdayId };
+}
+
+/** Version 1 opens a task destination; version 2 opens a birthday. Anything else is refused. */
+export function readWidgetNavigation(value: unknown): WidgetTarget | null {
+  if (isRecord(value) && value.version === 2) return readBirthdayNavigation(value);
   if (
     !isRecord(value) ||
     Object.keys(value).sort().join(',') !== 'epoch,id,kind,occurrenceDate,taskId,version' ||

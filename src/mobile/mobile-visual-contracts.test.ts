@@ -55,7 +55,7 @@ describe('mobile shared visual language', () => {
     // Every use sits behind the build flag, so the public phone build drops the module.
     expect(app).toMatch(/\{__VALRECALL_PRIVATE_COMPANION_ASSETS__ && \(\s*<MobileCompanion\b/u);
     expect(app).toMatch(
-      /if \(__VALRECALL_PRIVATE_COMPANION_ASSETS__ && alive\.current\)\s*setCompanionCompletion/u,
+      /if \(\s*\(__VALRECALL_PRIVATE_COMPANION_ASSETS__ \|\| snapshot\?\.personalCompanion\?\.enabled\) &&\s*alive\.current\s*\)\s*setCompanionCompletion/u,
     );
     expect(app.match(/<MobileCompanion\b/gu)).toHaveLength(1);
     expect(companion).toContain('useReducedMotion()');

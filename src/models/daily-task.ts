@@ -1,3 +1,5 @@
+import { compareTaskOrder } from './task-organization';
+
 export const DAILY_TASK_SCHEMA_VERSION = 1 as const;
 export const TASK_EXPORT_SCHEMA_VERSION = 2 as const;
 
@@ -21,6 +23,7 @@ export interface DailyTask {
   selectedWeekdays: number[];
   linkedLearningItemId: string | null;
   priority: TaskPriority;
+  manualRank?: number;
   archived: boolean;
   createdAt: string;
   updatedAt: string;
@@ -131,6 +134,15 @@ export function addLocalCalendarDays(localDate: string, days: number): string {
   return utcDateKey(date);
 }
 
+/** Whole calendar days from `from` to `to`; negative when `to` is the earlier date. */
+export function calendarDaysBetween(from: string, to: string): number {
+  const start = calendarParts(from);
+  const end = calendarParts(to);
+  const startTime = utcCalendarDate(start.year, start.month, start.day).getTime();
+  const endTime = utcCalendarDate(end.year, end.month, end.day).getTime();
+  return Math.round((endTime - startTime) / 86_400_000);
+}
+
 export function isTaskScheduledOnDate(task: DailyTask, localDate: string): boolean {
   if (!isLocalDateKey(localDate) || task.archived) return false;
   if (task.recurrence === 'daily') return true;
@@ -166,6 +178,11 @@ export function taskValidationIssues(task: DailyTask): string[] {
     issues.push('Task notes must be text.');
   if (!isDailyTaskKind(task.kind)) issues.push('Task kind is not supported.');
   if (!isTaskRecurrence(task.recurrence)) issues.push('Task recurrence is not supported.');
+  if (
+    task.manualRank !== undefined &&
+    (!Number.isSafeInteger(task.manualRank) || task.manualRank < 0)
+  )
+    issues.push('Task position must be a non-negative integer.');
   if (!isTaskPriority(task.priority)) issues.push('Task priority is not supported.');
   if (typeof task.archived !== 'boolean') issues.push('Task archived state must be true or false.');
   if (task.scheduledTime !== null && !isTaskTime(task.scheduledTime)) {
@@ -245,17 +262,9 @@ export function cloneTaskCompletion(completion: TaskCompletion): TaskCompletion 
 }
 
 export function sortTaskOccurrences(occurrences: readonly TaskOccurrence[]): TaskOccurrence[] {
-  const priorityOrder: Readonly<Record<TaskPriority, number>> = { high: 0, normal: 1, low: 2 };
-  return [...occurrences].sort((left, right) => {
-    const leftTime = left.task.scheduledTime ?? '99:99';
-    const rightTime = right.task.scheduledTime ?? '99:99';
-    return (
-      leftTime.localeCompare(rightTime) ||
-      priorityOrder[left.task.priority] - priorityOrder[right.task.priority] ||
-      left.task.title.localeCompare(right.task.title) ||
-      left.task.id.localeCompare(right.task.id)
-    );
-  });
+  return [...occurrences].sort(
+    (a, b) => a.localDate.localeCompare(b.localDate) || compareTaskOrder(a.task, b.task),
+  );
 }
 
 export function isDailyTaskKind(value: unknown): value is DailyTaskKind {

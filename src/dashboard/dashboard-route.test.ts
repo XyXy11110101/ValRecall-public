@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  birthdayIdFromSearch,
   dashboardViewFromSearch,
   isDashboardView,
   isSettingsSubview,
@@ -20,6 +21,7 @@ describe('dashboard routes', () => {
     'home',
     'review',
     'tasks',
+    'birthdays',
     'library',
     'settings',
     'data',
@@ -31,6 +33,40 @@ describe('dashboard routes', () => {
   ] as const)('accepts the addressable %s view', (view) => {
     expect(dashboardViewFromSearch(`?view=${view}`)).toBe(view);
     expect(isDashboardView(view)).toBe(true);
+  });
+
+  it('lists 生日 as a secondary tab right after 待办', () => {
+    expect(SECONDARY_DASHBOARD_TABS.map((tab) => tab.label)).toEqual([
+      '待办',
+      '生日',
+      '零花钱',
+      '设置',
+    ]);
+    expect(PRIMARY_DASHBOARD_TABS.map((tab) => tab.id)).not.toContain('birthdays');
+    expect(dashboardViewFromSearch('?view=birthdays', false)).toBe('birthdays');
+  });
+
+  it('reads a valid birthday id from the route and nothing else', () => {
+    expect(birthdayIdFromSearch('?view=birthdays&birthday=birthday-one')).toBe('birthday-one');
+    expect(birthdayIdFromSearch('?view=birthdays')).toBeNull();
+    for (const id of ['', 'two words', 'a/b', 'x'.repeat(101), '%E5%A6%88']) {
+      expect(birthdayIdFromSearch(`?birthday=${encodeURIComponent(id)}`)).toBeNull();
+    }
+  });
+
+  it('keeps the birthday only while replacing the birthdays route', () => {
+    window.history.replaceState({}, '', '/dashboard.html?view=birthdays&birthday=birthday-one');
+    writeDashboardViewToHistory('birthdays', 'replace');
+    expect(window.location.search).toBe('?view=birthdays&birthday=birthday-one');
+    writeDashboardViewToHistory('home');
+    expect(window.location.search).toBe('?view=home');
+
+    window.history.replaceState({}, '', '/dashboard.html?view=birthdays&birthday=birthday-one');
+    writeDashboardViewToHistory('birthdays');
+    expect(window.location.search).toBe('?view=birthdays');
+    window.history.replaceState({}, '', '/dashboard.html?view=birthdays&birthday=birthday-one');
+    writeDashboardViewToHistory('home', 'replace');
+    expect(window.location.search).toBe('?view=home');
   });
 
   it('opens the wardrobe only in the private build', () => {

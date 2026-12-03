@@ -1,3 +1,6 @@
+import { createRepositoryReminders } from '../reminders/repository-services';
+import { startCaptureDelivery } from '../desktop/capture-queue';
+import { captureEdition } from '../desktop/capture-edition';
 import {
   clearPendingCaptureRecords,
   dismissCaptureById,
@@ -19,17 +22,16 @@ import {
   type OpenSourceMessage,
   type SeekToTimestampResponse,
 } from '../models/messages';
-import { createDailyPlanChromePort } from '../reminders/daily-plan-chrome-port';
-import { DailyPlanService } from '../reminders/daily-plan-service';
-import { createChromeReminderPort } from '../reminders/chrome-reminder-port';
+import { createBirthdayFeatureMemory } from '../reminders/birthday-chrome-port';
+import { createBirthdayFeatureAnnouncer } from '../reminders/birthday-reminder-service';
 import { registerReminderRuntime } from '../reminders/reminder-runtime';
-import { ReminderService } from '../reminders/reminder-service';
-import { loadPreferences } from '../shared/preferences';
 import { registerNativeSyncRuntime } from '../sync/native-bridge';
 import { SyncRepository } from '../database/sync-repository';
+import { BirthdayRepository } from '../database/birthdays';
 import { desktopSyncDependencies } from '../sync/desktop-runtime';
 import { SYNC_DATA_CHANGED } from '../sync/data-events';
 import { createDashboardOpener } from './dashboard-opener';
+import { desktopSyncPort } from './sync-port';
 import { captureScreenshotSafely } from './capture-safety';
 import {
   collectMainWorldSubtitleSnapshot,
@@ -52,26 +54,35 @@ type PendingCaptureResponse = CapturePageResponse;
 
 const PENDING_CAPTURE_META_KEY = 'runtime.pendingCapture';
 const repository = new ValRecallRepository();
-registerNativeSyncRuntime(
-  chrome,
-  desktopSyncDependencies(new SyncRepository(repository), () => {
-    void chrome.runtime.sendMessage(SYNC_DATA_CHANGED).catch(() => undefined);
-  }),
+const birthdays = new BirthdayRepository(repository);
+const reminders = captureEdition() ? null : createRepositoryReminders(repository, birthdays);
+const broadcastDataChanged = () => {
+  void chrome.runtime.sendMessage(SYNC_DATA_CHANGED).catch(() => undefined);
+};
+// Open pages re-read their data on this broadcast, the switch included.
+const announceBirthdayFeature = createBirthdayFeatureAnnouncer(
+  broadcastDataChanged,
+  createBirthdayFeatureMemory(chrome),
 );
+if (!reminders) startCaptureDelivery(repository);
+else
+  registerNativeSyncRuntime(
+    chrome,
+    desktopSyncDependencies(
+      desktopSyncPort(new SyncRepository(repository), birthdays),
+      broadcastDataChanged,
+      () => {
+        // The merge has already told the pages, so the switch is only remembered here.
+        void reminders.birthdayService
+          .reconcile()
+          .then((result) => announceBirthdayFeature(result, true))
+          .catch((error: unknown) =>
+            console.warn('[ValRecall] Birthday reminders did not follow the sync.', error),
+          );
+      },
+    ),
+  );
 const openDashboard = createDashboardOpener(chrome);
-const reminderService = new ReminderService(
-  createChromeReminderPort(chrome, {
-    loadPreferences,
-    listItems: () => repository.listItems({ includeReviewHistory: false }),
-  }),
-);
-const dailyPlanService = new DailyPlanService(
-  createDailyPlanChromePort(chrome, {
-    loadPreferences,
-    countDueReviews: (now) => repository.countDueReviewItems(now),
-    countRemainingTasks: (now) => repository.countRemainingTasksToday(now),
-  }),
-);
 let pendingCapture: PendingCaptureResponse | null = null;
 let pendingCaptureClears = 0;
 
@@ -88,12 +99,14 @@ if (__VALRECALL_PUBLIC_RELEASE__) {
     return clearPendingCaptureRecords(repository);
   });
 }
-registerReminderRuntime(chrome, {
-  service: reminderService,
-  dailyPlanService,
-  openReviewDashboard: () => openDashboard('review'),
-  openHomeDashboard: () => openDashboard('home'),
-});
+if (reminders)
+  registerReminderRuntime(chrome, {
+    ...reminders,
+    openReviewDashboard: () => openDashboard('review'),
+    openHomeDashboard: () => openDashboard('home'),
+    openBirthdayDashboard: (birthdayId) =>
+      openDashboard(birthdayId === null ? 'birthdays' : { view: 'birthdays', birthdayId }),
+  });
 
 chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
   if (!isValRecallMessage(message)) return false;
@@ -124,8 +137,10 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) =
     return true;
   }
 
+  if (!reminders) return false;
+
   if (message.type === MESSAGE_TYPES.sendTestReminder) {
-    void reminderService
+    void reminders.service
       .sendTestNotification()
       .then(() => sendResponse({ ok: true }))
       .catch((error: unknown) =>
@@ -138,7 +153,7 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) =
   }
 
   if (message.type === MESSAGE_TYPES.sendTestDailyPlan) {
-    void dailyPlanService
+    void reminders.dailyPlanService
       .sendTestNotification()
       .then(() => sendResponse({ ok: true }))
       .catch((error: unknown) =>
@@ -151,7 +166,7 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) =
   }
 
   if (message.type === MESSAGE_TYPES.refreshReviewReminders) {
-    void reminderService
+    void reminders.service
       .reconcile()
       .then(() => sendResponse({ ok: true }))
       .catch((error: unknown) =>
@@ -163,8 +178,31 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) =
     return true;
   }
 
+  if (message.type === MESSAGE_TYPES.refreshBirthdayReminders) {
+    void reminders.birthdayService
+      .reconcile()
+      .then((result) => {
+        void announceBirthdayFeature(result);
+        sendResponse({ ok: true });
+      })
+      .catch((error: unknown) =>
+        sendResponse({ ok: false, error: errorMessage(error, '生日提醒没刷新，请重试。') }),
+      );
+    return true;
+  }
+
+  if (message.type === MESSAGE_TYPES.sendTestBirthdayReminder) {
+    void reminders.birthdayService
+      .sendTestNotification()
+      .then(() => sendResponse({ ok: true }))
+      .catch((error: unknown) =>
+        sendResponse({ ok: false, error: errorMessage(error, '测试通知没发出，请重试。') }),
+      );
+    return true;
+  }
+
   if (message.type === MESSAGE_TYPES.getReminderStatus) {
-    void reminderService
+    void reminders.service
       .getStatus()
       .then((status) => sendResponse({ ok: true, status }))
       .catch((error: unknown) =>

@@ -71,7 +71,9 @@ AndroidX 还会带来更多间接依赖，比如 Kotlin 标准库。这份清单
 | `junit:junit`   | 4.13.2   | Eclipse Public License 1.0 |
 | `org.json:json` | 20250517 | Public Domain              |
 
-## 同步助手（只有你自己构建时才会用到）
+## Windows 桌面包与同步助手
+
+Windows 包包含 WinForms、WebView2 SDK 和同步助手。ZIP 根目录的 `licenses/` 按组件及版本保存本次构建使用的许可和第三方声明，包含 .NET、ASP.NET Core、Windows Desktop 和 Microsoft WebView2。浏览器的 Evergreen WebView2 Runtime 单独由 Microsoft 提供。
 
 Windows 同步助手的项目没有添加 NuGet 库。但它打包时自带运行库，所以构建时会从 NuGet 下载 `Microsoft.NETCore.App.Runtime.win-x64` 和 `Microsoft.AspNetCore.App.Runtime.win-x64`，并放进助手。第一次构建要联网。
 

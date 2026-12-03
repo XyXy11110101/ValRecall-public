@@ -89,7 +89,7 @@ describe('IndexedDB task migration', () => {
     await expect(repository.getMeta('runtime.pendingCapture')).resolves.toEqual({
       draftId: 'pending-before-upgrade',
     });
-    await expect(repository.getMeta('databaseSchemaVersion')).resolves.toBe(6);
+    await expect(repository.getMeta('databaseSchemaVersion')).resolves.toBe(7);
 
     const rawTransaction = upgraded.transaction(
       [STORE_NAMES.items, STORE_NAMES.reviews],
@@ -107,13 +107,68 @@ describe('IndexedDB task migration', () => {
   });
 });
 
+describe('IndexedDB birthday migration', () => {
+  it('upgrades a version 6 database with data to 7 and adds only the birthdays store', async () => {
+    const factory = new IDBFactory();
+    const databaseName = 'migration-v6-to-v7';
+    const initialDate = new Date('2026-11-14T09:00:00.000Z');
+    const item = itemToPersisted(learningItem(initialDate));
+    const task = { id: 'task-before-upgrade', title: '给妈妈打电话' };
+    const versionSix = await openVersion(factory, databaseName, 6);
+    const storesBefore = [...versionSix.objectStoreNames];
+    expect(storesBefore).not.toContain(STORE_NAMES.birthdays);
+    const seed = versionSix.transaction(
+      [STORE_NAMES.items, STORE_NAMES.dailyTasks, STORE_NAMES.wallet, STORE_NAMES.meta],
+      'readwrite',
+    );
+    seed.objectStore(STORE_NAMES.items).put(item);
+    seed.objectStore(STORE_NAMES.dailyTasks).put(task);
+    seed.objectStore(STORE_NAMES.wallet).put({ key: 'contentRevision', value: 'revision-six' });
+    await transactionDone(seed);
+    versionSix.close();
+
+    const repository = new ValRecallRepository({ indexedDBFactory: factory, databaseName });
+    const upgraded = await repository.open();
+    expect(upgraded.version).toBe(7);
+    expect([...upgraded.objectStoreNames].sort()).toEqual(
+      [...storesBefore, STORE_NAMES.birthdays].sort(),
+    );
+    await expect(repository.getMeta('databaseSchemaVersion')).resolves.toBe(7);
+    const read = upgraded.transaction(
+      [STORE_NAMES.items, STORE_NAMES.dailyTasks, STORE_NAMES.wallet, STORE_NAMES.birthdays],
+      'readonly',
+    );
+    const [storedItem, storedTask, storedRevision, birthdayRows] = await Promise.all([
+      requestResult(read.objectStore(STORE_NAMES.items).get(item.id)),
+      requestResult(read.objectStore(STORE_NAMES.dailyTasks).get(task.id)),
+      requestResult(read.objectStore(STORE_NAMES.wallet).get('contentRevision')),
+      requestResult(read.objectStore(STORE_NAMES.birthdays).getAll()),
+    ]);
+    expect(read.objectStore(STORE_NAMES.birthdays).keyPath).toBe('id');
+    await transactionDone(read);
+    expect(storedItem).toEqual(item);
+    expect(storedTask).toEqual(task);
+    expect(storedRevision).toEqual({ key: 'contentRevision', value: 'revision-six' });
+    expect(birthdayRows).toEqual([]);
+    repository.close();
+  });
+});
+
 function openVersionOne(factory: IDBFactory, databaseName: string): Promise<IDBDatabase> {
+  return openVersion(factory, databaseName, 1);
+}
+
+function openVersion(
+  factory: IDBFactory,
+  databaseName: string,
+  version: number,
+): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = factory.open(databaseName, 1);
+    const request = factory.open(databaseName, version);
     request.addEventListener('upgradeneeded', (event) => {
       const transaction = request.transaction;
-      if (!transaction) throw new Error('Expected a version-one upgrade transaction.');
-      runMigrations(request.result, transaction, event.oldVersion, 1);
+      if (!transaction) throw new Error('Expected an upgrade transaction.');
+      runMigrations(request.result, transaction, event.oldVersion, version);
     });
     request.addEventListener('success', () => resolve(request.result), { once: true });
     request.addEventListener('error', () => reject(request.error), { once: true });

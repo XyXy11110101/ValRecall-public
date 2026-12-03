@@ -24,6 +24,8 @@ export const MESSAGE_TYPES = {
   refreshReviewReminders: 'VALRECALL_REFRESH_REVIEW_REMINDERS',
   getReminderStatus: 'VALRECALL_GET_REMINDER_STATUS',
   dismissCapture: 'VALRECALL_DISMISS_CAPTURE',
+  refreshBirthdayReminders: 'VALRECALL_REFRESH_BIRTHDAY_REMINDERS',
+  sendTestBirthdayReminder: 'VALRECALL_SEND_TEST_BIRTHDAY_REMINDER',
 } as const;
 
 export interface CapturePageMessage {
@@ -114,6 +116,17 @@ export interface GetReminderStatusMessage {
   version: typeof MESSAGE_PROTOCOL_VERSION;
 }
 
+/** Birthdays or their settings changed: evaluate again, or clear everything when switched off. */
+export interface RefreshBirthdayRemindersMessage {
+  type: typeof MESSAGE_TYPES.refreshBirthdayReminders;
+  version: typeof MESSAGE_PROTOCOL_VERSION;
+}
+
+export interface SendTestBirthdayReminderMessage {
+  type: typeof MESSAGE_TYPES.sendTestBirthdayReminder;
+  version: typeof MESSAGE_PROTOCOL_VERSION;
+}
+
 export type ValRecallMessage =
   | CapturePageMessage
   | ValidateCapturePageMessage
@@ -127,7 +140,9 @@ export type ValRecallMessage =
   | SendTestDailyPlanMessage
   | RefreshReviewRemindersMessage
   | GetReminderStatusMessage
-  | DismissCaptureMessage;
+  | DismissCaptureMessage
+  | RefreshBirthdayRemindersMessage
+  | SendTestBirthdayReminderMessage;
 
 export type CapturePageResponse =
   | { ok: true; draft: CaptureDraft }
@@ -196,6 +211,8 @@ export function isValRecallMessage(value: unknown): value is ValRecallMessage {
     case MESSAGE_TYPES.sendTestDailyPlan:
     case MESSAGE_TYPES.refreshReviewReminders:
     case MESSAGE_TYPES.getReminderStatus:
+    case MESSAGE_TYPES.refreshBirthdayReminders:
+    case MESSAGE_TYPES.sendTestBirthdayReminder:
       return true;
     case MESSAGE_TYPES.openDashboard:
       return value.payload === undefined || isDashboardLibraryTarget(value.payload);

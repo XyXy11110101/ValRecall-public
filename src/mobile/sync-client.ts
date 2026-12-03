@@ -1,9 +1,16 @@
 import {
+  MobileBirthdayError,
+  MobileBirthdayRepository,
+  type MobileBirthdayMergeResult,
+} from '../database/mobile-birthdays';
+import {
   MobileRepository,
   MobileRepositoryError,
   type MobileOutboxEntry,
   type MobileState,
 } from '../database/mobile-repository';
+import { readBirthdayEntry, type BirthdayEntry, type BirthdayTombstone } from '../models/birthday';
+import { BIRTHDAY_REPLICA_VERSION, type BirthdaySettings } from '../models/birthday-replica';
 import {
   isSyncReceipt,
   readSyncSnapshot,
@@ -40,10 +47,18 @@ export class MobileSyncError extends Error {
   }
 }
 
+/** The birthday rows the sync reads and marks. */
+export type SyncBirthdayRows = Pick<
+  MobileBirthdayRepository,
+  'load' | 'pending' | 'hasPending' | 'markPushed'
+>;
+
 export interface SyncClientOptions {
   request?: (request: SyncRequest) => Promise<unknown>;
   pairStatus?: () => Promise<unknown>;
   clock?: () => number;
+  /** Defaults to a birthday repository over the same phone database. */
+  birthdays?: SyncBirthdayRows;
 }
 
 /**
@@ -67,10 +82,17 @@ export interface MobileSyncSummary {
   changeProbe?: boolean;
   /** Receipts this sync recorded with status 'applied' and settled with a completed pull. */
   applied?: MobileAppliedReceipt[];
+  /** Birthday rows still to send to the current computer, and rows it refused. */
+  birthdayPending?: number;
+  birthdayRefused?: number;
+  /** What this sync's pull merged from the computer's birthdays, when it carried them. */
+  birthdayMerge?: MobileBirthdayMergeResult;
 }
 
 export const MOBILE_SYNC_REQUEST_BYTES = 256 * 1024;
 const MAX_BATCHES = 100;
+/** A bound, not a target: rows still pending after it wait for the next sync. */
+const MAX_BIRTHDAY_BATCHES = 60;
 const MAX_PAGES = 170;
 const SNAPSHOT_LIFETIME_MS = 120_000;
 
@@ -108,14 +130,101 @@ function makeBatch(epoch: string, entries: readonly MobileOutboxEntry[]): SyncOp
   return operations;
 }
 
+function utf8Bytes(text: string): number {
+  return new TextEncoder().encode(text).length;
+}
+
+function birthdaysRequest(
+  epoch: string,
+  entries: BirthdayEntry[],
+  settings: BirthdaySettings | null,
+): SyncRequest {
+  return {
+    version: 2,
+    type: 'birthdays',
+    epoch,
+    replica: { version: BIRTHDAY_REPLICA_VERSION, entries, settings },
+  };
+}
+
+/** At most SYNC_BATCH_LIMIT entries whose request stays within MOBILE_SYNC_REQUEST_BYTES. */
+function birthdayBatch(
+  epoch: string,
+  candidates: readonly BirthdayEntry[],
+  settings: BirthdaySettings | null,
+): BirthdayEntry[] {
+  // An array's JSON is its items' JSON joined by commas, so the size adds up exactly.
+  let bytes = utf8Bytes(JSON.stringify(birthdaysRequest(epoch, [], settings)));
+  const entries: BirthdayEntry[] = [];
+  for (const entry of candidates.slice(0, SYNC_BATCH_LIMIT)) {
+    const next = bytes + utf8Bytes(JSON.stringify(entry)) + (entries.length > 0 ? 1 : 0);
+    if (next > MOBILE_SYNC_REQUEST_BYTES) break;
+    bytes = next;
+    entries.push(entry);
+  }
+  return entries;
+}
+
+interface BirthdaysReply {
+  skipped: string[];
+  tombstones: BirthdayTombstone[];
+}
+
+/**
+ * The desktop's answer to one birthdays request, or null when it refused or the answer does not
+ * read. Only an epoch change throws. Tombstones are read one by one and kept only for sent ids.
+ */
+function readBirthdaysReply(
+  value: unknown,
+  epoch: string,
+  sent: readonly BirthdayEntry[],
+): BirthdaysReply | null {
+  if (!isRecord(value) || value.version !== 2) return null;
+  if (value.type === 'error') {
+    if (value.code === 'EPOCH_CHANGED')
+      throw new MobileSyncError('EPOCH_CHANGED', '电脑数据已恢复，请重新配对。');
+    return null;
+  }
+  const ids = new Set(sent.map((entry) => entry.id));
+  const merged: unknown = value.merged;
+  const skipped: unknown = value.skipped;
+  const tombstones: unknown = value.tombstones;
+  if (
+    value.type !== 'birthdays' ||
+    value.epoch !== epoch ||
+    typeof merged !== 'number' ||
+    !Number.isSafeInteger(merged) ||
+    merged < 0 ||
+    merged > sent.length ||
+    !Array.isArray(skipped) ||
+    !Array.isArray(tombstones)
+  )
+    return null;
+  const skippedIds: string[] = [];
+  for (const id of skipped as unknown[]) {
+    if (typeof id !== 'string' || !ids.has(id) || skippedIds.includes(id)) return null;
+    skippedIds.push(id);
+  }
+  const returned: BirthdayTombstone[] = [];
+  for (const item of tombstones as unknown[]) {
+    const entry = readBirthdayEntry(item);
+    if (entry?.deleted && ids.has(entry.id)) returned.push(entry);
+  }
+  return { skipped: skippedIds, tombstones: returned };
+}
+
 /** The transport exposes domain JSON only; pairing tokens and TLS never enter this class. */
 export class SyncClient {
   private readonly request: (request: SyncRequest) => Promise<unknown>;
   private readonly pairStatus: () => Promise<unknown>;
   private readonly clock: () => number;
+  private readonly birthdayRows: SyncBirthdayRows;
   private running: Promise<MobileSyncSummary> | null = null;
   /** Unknown until an authenticated capability response; never infer from a timer. */
   changeProbe: boolean | undefined;
+  /** Whether the computer syncs birthdays. Unknown until a capability response, like changeProbe. */
+  birthdays: boolean | undefined;
+  taskOrganization: boolean | undefined;
 
   constructor(
     private readonly repository: MobileRepository,
@@ -124,6 +233,7 @@ export class SyncClient {
     this.request = options.request ?? ((request) => nativeRequest('sync', request));
     this.pairStatus = options.pairStatus ?? (() => nativeRequest('pair.status'));
     this.clock = options.clock ?? Date.now;
+    this.birthdayRows = options.birthdays ?? new MobileBirthdayRepository(repository);
   }
 
   sync(): Promise<MobileSyncSummary> {
@@ -141,9 +251,13 @@ export class SyncClient {
         return await this.synchronize(checkOnly, onSynchronizing);
       } catch (error) {
         if (error instanceof MobileSyncError) throw error;
-        if (error instanceof MobileRepositoryError && error.code === 'EPOCH_CHANGED')
+        if (
+          (error instanceof MobileRepositoryError || error instanceof MobileBirthdayError) &&
+          error.code === 'EPOCH_CHANGED'
+        )
           throw new MobileSyncError('EPOCH_CHANGED', error.message);
-        if (error instanceof MobileRepositoryError) invalid(error.message);
+        if (error instanceof MobileRepositoryError || error instanceof MobileBirthdayError)
+          invalid(error.message);
         if (
           error instanceof NativeBridgeError &&
           ['NOT_PAIRED', 'PAIRING_REVOKED'].includes(error.code)
@@ -195,10 +309,16 @@ export class SyncClient {
       throw new MobileSyncError('EPOCH_CHANGED', '电脑数据已更换，请确认接收。', epoch);
     // A foreground poll on a known legacy peer never falls back to downloading.
     if (checkOnly && this.changeProbe === false) return this.summary(initial, 0, false);
-    const hasPending = initial.outbox.some(
-      (entry) =>
-        entry.epoch === epoch && (entry.status === 'pending' || entry.status === 'acknowledged'),
-    );
+    const hasWork = (state: MobileState) =>
+      state.outbox.some(
+        (entry) =>
+          entry.epoch === epoch &&
+          (entry.status === 'acknowledged' ||
+            (entry.status === 'pending' &&
+              (entry.operation.kind !== 'organize-task' || this.taskOrganization !== false))),
+      );
+    const hasPending = checkOnly && (hasWork(initial) || (await this.birthdaysPending(epoch)));
+    let capabilities: Record<string, unknown> | null = null;
     if (
       checkOnly &&
       !hasPending &&
@@ -218,40 +338,47 @@ export class SyncClient {
       const current = await this.repository.load();
       if (current.epoch !== initial.epoch)
         throw new MobileSyncError('EPOCH_CHANGED', '数据已变化，请重新同步。');
-      const pending = current.outbox.some(
-        (entry) =>
-          entry.epoch === epoch && (entry.status === 'pending' || entry.status === 'acknowledged'),
-      );
+      const pending = hasWork(current) || (await this.birthdaysPending(epoch));
       if (
         !pending &&
         current.snapshot?.contentRevision === response.contentRevision &&
         current.snapshot.timeZone === response.timeZone
-      )
-        return this.summary(current, 0, false);
+      ) {
+        // Birthdays kept back from a computer without them: it may have been updated in place,
+        // which changes neither the epoch nor the content, so its capabilities are read again.
+        const retryBirthday =
+          this.birthdays !== true && (await this.birthdayRows.hasPending(epoch));
+        const retryOrganization =
+          this.taskOrganization === false &&
+          current.outbox.some(
+            (entry) =>
+              entry.epoch === epoch &&
+              entry.status === 'pending' &&
+              entry.operation.kind === 'organize-task',
+          );
+        if (!retryBirthday && !retryOrganization) return this.summary(current, 0, false);
+        capabilities = await this.readCapabilities(epoch);
+        if (!(
+          (retryBirthday && capabilities.birthdays === 1) ||
+          (retryOrganization && capabilities.taskOrganization === 1)
+        ))
+          return this.summary(current, 0, false);
+      }
     }
     onSynchronizing?.();
-    const capabilities = await this.request({ version: 2, type: 'capabilities', epoch });
-    checkError(capabilities);
-    if (
-      !isRecord(capabilities) ||
-      capabilities.type !== 'capabilities' ||
-      capabilities.epoch !== epoch ||
-      capabilities.protocol !== 2 ||
-      capabilities.wallet !== 2
-    )
-      throw new MobileSyncError('UPGRADE_REQUIRED', '请更新电脑版 ValRecall 后再同步。');
-    if (capabilities.changeProbe !== undefined && capabilities.changeProbe !== 1)
-      throw new MobileSyncError('UPGRADE_REQUIRED', '版本不兼容，请更新电脑和 App。');
-    this.changeProbe = capabilities.changeProbe === 1;
-    if (capabilities.taskCreationReward !== undefined && capabilities.taskCreationReward !== 5)
-      throw new MobileSyncError('UPGRADE_REQUIRED', '版本不兼容，请更新电脑和 App。');
+    capabilities ??= await this.readCapabilities(epoch);
     let pushed = 0;
     const applied: MobileAppliedReceipt[] = [];
     // Freeze the initial queue. Work created during network IO is retained for the next finite sync.
     const queuedIds = new Set(
       initial.snapshot
         ? initial.outbox
-            .filter((entry) => entry.epoch === epoch && entry.status === 'pending')
+            .filter(
+              (entry) =>
+                entry.epoch === epoch &&
+                entry.status === 'pending' &&
+                (entry.operation.kind !== 'organize-task' || this.taskOrganization),
+            )
             .map((entry) => entry.id)
         : [],
     );
@@ -301,24 +428,89 @@ export class SyncClient {
       for (const id of ids) queuedIds.delete(id);
       pushed += operations.length;
     }
+    if (this.birthdays) await this.pushBirthdays(epoch);
     const beforePull = await this.repository.load();
     if (beforePull.epoch !== null && beforePull.epoch !== epoch)
       throw new MobileSyncError('EPOCH_CHANGED', '电脑数据已更换，请重新同步。');
     const acknowledged = beforePull.outbox
       .filter((entry) => entry.epoch === epoch && entry.status === 'acknowledged')
       .map((entry) => entry.id);
-    await this.pull(epoch, acknowledged);
+    const birthdayMerge = await this.pull(epoch, acknowledged);
     const state = await this.repository.load();
-    return this.summary(state, pushed, true, applied);
+    return this.summary(state, pushed, true, applied, birthdayMerge);
   }
 
-  private summary(
+  /** What the computer supports. Remembers the change probe and birthdays for later checks. */
+  private async readCapabilities(epoch: string): Promise<Record<string, unknown>> {
+    const capabilities = await this.request({ version: 2, type: 'capabilities', epoch });
+    checkError(capabilities);
+    if (
+      !isRecord(capabilities) ||
+      capabilities.type !== 'capabilities' ||
+      capabilities.epoch !== epoch ||
+      capabilities.protocol !== 2 ||
+      capabilities.wallet !== 2
+    )
+      throw new MobileSyncError('UPGRADE_REQUIRED', '请更新电脑版 ValRecall 后再同步。');
+    if (capabilities.changeProbe !== undefined && capabilities.changeProbe !== 1)
+      throw new MobileSyncError('UPGRADE_REQUIRED', '版本不兼容，请更新电脑和 App。');
+    this.changeProbe = capabilities.changeProbe === 1;
+    if (capabilities.taskCreationReward !== undefined && capabilities.taskCreationReward !== 5)
+      throw new MobileSyncError('UPGRADE_REQUIRED', '版本不兼容，请更新电脑和 App。');
+    if (capabilities.birthdays !== undefined && capabilities.birthdays !== 1)
+      throw new MobileSyncError('UPGRADE_REQUIRED', '版本不兼容，请更新电脑和 App。');
+    this.birthdays = capabilities.birthdays === 1;
+    this.taskOrganization = capabilities.taskOrganization === 1;
+    return capabilities;
+  }
+
+  /** Pending birthdays count only while the computer is known to sync them. */
+  private async birthdaysPending(epoch: string): Promise<boolean> {
+    return this.birthdays === true && (await this.birthdayRows.hasPending(epoch));
+  }
+
+  /**
+   * Sends the rows pending at the start, at most 50 a batch, the pending settings in the first
+   * batch, before the pull. Each row goes out at most once per sync, so an edit made meanwhile and
+   * a row the computer skipped wait for the next sync. A refused request is not retried: the pull
+   * still runs and the rows stay pending. An epoch change and transport failures stop the sync.
+   */
+  private async pushBirthdays(epoch: string): Promise<void> {
+    const start = await this.birthdayRows.pending(epoch);
+    const queued = new Set(start.entries.map((entry) => entry.id));
+    let withSettings = start.settings !== null;
+    for (
+      let batchIndex = 0;
+      batchIndex < MAX_BIRTHDAY_BATCHES && (queued.size > 0 || withSettings);
+      batchIndex++
+    ) {
+      const current = await this.birthdayRows.pending(epoch);
+      if (current.epoch !== epoch)
+        throw new MobileSyncError('EPOCH_CHANGED', '电脑数据已更换，请重新同步。');
+      const settings = withSettings ? current.settings : null;
+      withSettings = false;
+      const entries = birthdayBatch(
+        epoch,
+        current.entries.filter((entry) => queued.has(entry.id)),
+        settings,
+      );
+      if (entries.length === 0 && settings === null) break;
+      for (const entry of entries) queued.delete(entry.id);
+      const response = await this.request(birthdaysRequest(epoch, entries, settings));
+      const reply = readBirthdaysReply(response, epoch, entries);
+      if (reply === null) break;
+      await this.birthdayRows.markPushed(epoch, entries, settings, reply.skipped, reply.tombstones);
+    }
+  }
+
+  private async summary(
     state: MobileState,
     pushed: number,
     snapshotUpdated: boolean,
     applied: MobileAppliedReceipt[] = [],
-  ): MobileSyncSummary {
-    return {
+    birthdayMerge: MobileBirthdayMergeResult | null = null,
+  ): Promise<MobileSyncSummary> {
+    const summary: MobileSyncSummary = {
       applied,
       state,
       pushed,
@@ -330,10 +522,22 @@ export class SyncClient {
       ).length,
       snapshotUpdated,
       changeProbe: this.changeProbe === true,
+      ...(birthdayMerge ? { birthdayMerge } : {}),
     };
+    try {
+      const birthdays = await this.birthdayRows.load();
+      summary.birthdayPending = birthdays.pendingCount;
+      summary.birthdayRefused = birthdays.refusedCount;
+    } catch {
+      // The counts are only for display; the birthday page reports its own read errors.
+    }
+    return summary;
   }
 
-  private async pull(epoch: string, acknowledged: string[]): Promise<void> {
+  private async pull(
+    epoch: string,
+    acknowledged: string[],
+  ): Promise<MobileBirthdayMergeResult | null> {
     const start = this.clock();
     let cursor = 0;
     let token: string | null = null;
@@ -341,7 +545,14 @@ export class SyncClient {
     for (let page = 0; page < MAX_PAGES; page++) {
       if (this.clock() - start >= SNAPSHOT_LIFETIME_MS)
         throw new MobileSyncError('SNAPSHOT_EXPIRED', '同步传输超时，请重试。');
-      const response = await this.request({ version: 2, type: 'pull', epoch, token, cursor });
+      const response = await this.request({
+        version: 2,
+        type: 'pull',
+        epoch,
+        token,
+        cursor,
+        ...(this.birthdays ? { birthdays: 1 as const } : {}),
+      });
       checkError(response);
       if (
         !isRecord(response) ||
@@ -366,21 +577,28 @@ export class SyncClient {
       chunks.push(response.chunk);
       token = response.token;
       if (response.nextCursor === null) {
+        let raw: unknown;
         let snapshot;
         try {
-          snapshot = readSyncSnapshot(JSON.parse(chunks.join('')) as unknown);
+          raw = JSON.parse(chunks.join('')) as unknown;
+          snapshot = readSyncSnapshot(raw);
         } catch {
           invalid('同步数据无法读取，请更新电脑版和 App 后重试。');
         }
         if (snapshot.epoch !== epoch) invalid('电脑数据已更换，请重新配对。');
         if (this.changeProbe && !snapshot.contentRevision) invalid('电脑快照缺少修订标记。');
+        // The snapshot reader rebuilds a fixed key set, so the block comes from the raw object.
+        // Without it (not asked for, or left out for size) no birthday row changes.
+        const birthdays =
+          this.birthdays && isRecord(raw) && Object.hasOwn(raw, 'birthdays')
+            ? raw.birthdays
+            : undefined;
         try {
-          await this.repository.applySnapshot(snapshot, acknowledged);
+          return await this.repository.applySnapshot(snapshot, acknowledged, birthdays);
         } catch (error) {
           if (error instanceof MobileRepositoryError && error.code === 'EPOCH_CHANGED') throw error;
           throw new MobileSyncError('ACTION_REQUIRED', '保存失败，请检查手机存储空间。');
         }
-        return;
       }
     }
     throw new MobileSyncError('TOO_LARGE', '待同步数据过多，请在电脑检查。');

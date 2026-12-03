@@ -1,0 +1,133 @@
+/* Birthday pages, module and settings on the phone. Loaded after mobile.css. */
+
+/* The floating status line also shows on the birthday list, which has no tab bar under it. */
+.mobile-shell.has-subpage .mobile-celebration-status {
+  bottom: max(24px, env(safe-area-inset-bottom));
+}
+
+.mobile-birthday-module h2 {
+  margin-bottom: 4px;
+}
+.mobile-birthday-soon {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.mobile-birthday-soon li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 0;
+}
+.mobile-birthday-soon li + li {
+  border-top: 1px solid var(--mobile-line);
+}
+.mobile-birthday-name {
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.mobile-birthday-soon .mobile-birthday-name {
+  flex: 1 1 auto;
+}
+.mobile-birthday-countdown {
+  flex-shrink: 0;
+  color: var(--mobile-ink);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.mobile-birthday-module .mobile-empty {
+  padding: 12px 0;
+}
+
+.mobile-birthday-list > li + li {
+  border-top: 1px solid var(--mobile-line);
+}
+.mobile-birthday-row {
+  scroll-margin-block: 80px 120px;
+  border-radius: 10px;
+}
+.mobile-birthday-row > summary {
+  gap: 12px;
+}
+.mobile-birthday-row > summary::after {
+  margin-left: 0;
+}
+.mobile-birthday-heading {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.mobile-birthday-row[open] {
+  padding-bottom: 12px;
+}
+.mobile-birthday-row > p {
+  margin-top: 8px;
+}
+.mobile-birthday-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mobile-birthday-actions {
+  margin-top: 12px;
+}
+.mobile-birthday-actions button {
+  font-size: 14px;
+}
+.mobile-birthday-delete,
+.mobile-birthday-warning {
+  color: var(--mobile-danger);
+}
+.mobile-birthday-warning {
+  font-size: 14px;
+}
+.mobile-birthday-delete {
+  padding-inline: 12px;
+}
+
+.mobile-birthday-form .mobile-birthday-date {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.mobile-birthday-form .mobile-birthday-note-input {
+  min-height: 72px;
+}
+.mobile-birthday-issues {
+  margin: 0;
+  padding-left: 20px;
+}
+.mobile-birthday-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 44px;
+}
+.mobile-birthday-check input[type='checkbox'] {
+  flex-shrink: 0;
+}
+
+.mobile-birthday-rules {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.mobile-birthday-field {
+  grid-template-columns: minmax(96px, auto) minmax(0, 1fr);
+  align-items: center;
+}
+.mobile-birthday-rules > button {
+  justify-self: start;
+}
+.mobile-birthday-notice {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}

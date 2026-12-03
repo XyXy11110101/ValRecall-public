@@ -1,3 +1,8 @@
+import { PERSONAL_COMPANION_KEY } from '../companion/personal';
+import { captureEdition } from '../desktop/capture-edition';
+import type { TaskAdjustment } from '../models/task-organization';
+import { bumpContentRevision } from './sync-revision';
+import { writeTaskAdjustment } from './task-organization';
 import { consumeDraft, type DraftToken } from './drafts';
 import { applyTaskCreationReward, type TaskAllowanceResult } from '../shared/allowance';
 import { checkEditState, type EditCommit } from './edit-commit';
@@ -76,6 +81,13 @@ import {
   migrateImportedItem,
   validateExport,
 } from './backup';
+import {
+  BIRTHDAY_BACKUP_SCHEMA_VERSION,
+  importBirthdayBackup,
+  readBirthdayBackupRows,
+  readImportedBirthdays,
+  readStoredBirthdays,
+} from './birthdays';
 import { DatabaseConnection } from './connection';
 import { DatabaseError } from './errors';
 import { requestResult, transactionComplete } from './idb';
@@ -426,6 +438,13 @@ function createTaskRecord(input: NewDailyTask, id: string, now: Date): DailyTask
   });
 }
 
+function readManualRank(value: unknown): { manualRank?: number } {
+  if (value === undefined) return {};
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)
+    throw new DatabaseError('INVALID_DATA', '待办顺序无效。');
+  return { manualRank: value };
+}
+
 function taskFromUnknown(value: unknown, label: string): DailyTask {
   const record = importRecord(value, label);
   const kind = record.kind;
@@ -473,6 +492,7 @@ function taskFromUnknown(value: unknown, label: string): DailyTask {
         `${label}.linkedLearningItemId`,
       ),
       priority,
+      ...readManualRank(record.manualRank),
       archived: importBoolean(record.archived, `${label}.archived`),
       createdAt: importDate(record.createdAt, `${label}.createdAt`),
       updatedAt: importDate(record.updatedAt, `${label}.updatedAt`),
@@ -671,7 +691,18 @@ export class ValRecallRepository implements ReviewPersistence {
       throw new DatabaseError('OPEN_FAILED', 'IndexedDB is unavailable in this browser context.');
     }
 
-    this.databaseName = options.databaseName ?? DATABASE_NAME;
+    const active =
+      typeof window !== 'undefined' && window.valRecallDesktop
+        ? localStorage.getItem('valrecall.desktop.library')
+        : null;
+    const spool = captureEdition() && !globalThis.location?.pathname.endsWith('/dashboard.html');
+    this.databaseName =
+      options.databaseName ??
+      (spool
+        ? 'valrecall-capture-buffer'
+        : active && /^valrecall-migration-[0-9a-f-]{36}$/.test(active)
+          ? active
+          : DATABASE_NAME);
     this.connection = new DatabaseConnection(factory, this.databaseName);
     this.clock = options.clock ?? systemClock;
     this.idGenerator = options.idGenerator ?? randomId;
@@ -774,7 +805,7 @@ export class ValRecallRepository implements ReviewPersistence {
           transaction.objectStore(STORE_NAMES.items).get(replay.itemId),
         );
         if (stored === undefined) throw new DatabaseError('NOT_FOUND', '这条内容保存后已被删除。');
-        const original = itemFromPersisted(migratePersistedItem(stored));
+        const original = itemFromPersisted(stored);
         if (original.sourceType !== 'video')
           throw new DatabaseError('CONFLICT', '保存类型与原操作不一致。');
         await done;
@@ -876,7 +907,7 @@ export class ValRecallRepository implements ReviewPersistence {
           transaction.objectStore(STORE_NAMES.items).get(replay.itemId),
         );
         if (stored === undefined) throw new DatabaseError('NOT_FOUND', '这条内容保存后已被删除。');
-        const original = itemFromPersisted(migratePersistedItem(stored));
+        const original = itemFromPersisted(stored);
         if (original.sourceType !== 'text')
           throw new DatabaseError('CONFLICT', '保存类型与原操作不一致。');
         await done;
@@ -989,7 +1020,7 @@ export class ValRecallRepository implements ReviewPersistence {
           transaction.objectStore(STORE_NAMES.items).get(replay.itemId),
         );
         if (stored === undefined) throw new DatabaseError('NOT_FOUND', '这条内容保存后已被删除。');
-        const original = itemFromPersisted(migratePersistedItem(stored));
+        const original = itemFromPersisted(stored);
         if (original.sourceType !== 'image')
           throw new DatabaseError('CONFLICT', '保存类型与原操作不一致。');
         await done;
@@ -1128,7 +1159,7 @@ export class ValRecallRepository implements ReviewPersistence {
           transaction.objectStore(STORE_NAMES.items).get(replay.itemId),
         );
         if (stored === undefined) throw new DatabaseError('NOT_FOUND', '这条内容保存后已被删除。');
-        const original = itemFromPersisted(migratePersistedItem(stored));
+        const original = itemFromPersisted(stored);
         if (original.sourceType !== 'video')
           throw new DatabaseError('CONFLICT', '保存类型与原操作不一致。');
         await done;
@@ -1364,6 +1395,16 @@ export class ValRecallRepository implements ReviewPersistence {
     } catch (error) {
       throw this.transactionError('Could not load the learning item.', error);
     }
+  }
+
+  async countItems(): Promise<number> {
+    const db = await this.open();
+    const tx = db.transaction(STORE_NAMES.items, 'readonly');
+    const [count] = await Promise.all([
+      requestResult(tx.objectStore(STORE_NAMES.items).count()),
+      transactionComplete(tx),
+    ]);
+    return count;
   }
 
   async listItems(options: ListItemsOptions = {}): Promise<LearningItem[]> {
@@ -1907,6 +1948,25 @@ export class ValRecallRepository implements ReviewPersistence {
     }
   }
 
+  async organizeTask(change: TaskAdjustment): Promise<void> {
+    const db = await this.open();
+    const tx = db.transaction([STORE_NAMES.dailyTasks, STORE_NAMES.wallet], 'readwrite');
+    const done = transactionComplete(tx);
+    try {
+      if (!(await writeTaskAdjustment(tx, change, this.clock().toISOString())))
+        throw new DatabaseError('NOT_FOUND', '待办已变化，请刷新。');
+      await done;
+    } catch (error) {
+      try {
+        tx.abort();
+      } catch {
+        /* Already finished. */
+      }
+      await done.catch(() => undefined);
+      throw error;
+    }
+  }
+
   async updateTask(id: string, changes: DailyTaskUpdate, commit?: EditCommit): Promise<DailyTask> {
     const database = await this.open();
     const transaction = database.transaction(
@@ -1951,7 +2011,12 @@ export class ValRecallRepository implements ReviewPersistence {
         }
       }
       transaction.objectStore(STORE_NAMES.dailyTasks).put(cloneDailyTask(updated));
-      bumpTaskRevision(transaction, id);
+      const priorityOnly =
+        current.priority !== updated.priority &&
+        JSON.stringify({ ...current, priority: updated.priority, updatedAt: updated.updatedAt }) ===
+          JSON.stringify(updated);
+      if (priorityOnly) bumpContentRevision(transaction);
+      else bumpTaskRevision(transaction, id);
       await consumeDraft(transaction, commit?.draft);
       await done;
       return cloneDailyTask(updated);
@@ -2563,7 +2628,7 @@ export class ValRecallRepository implements ReviewPersistence {
         const row = value as { noteSource?: unknown };
         return isNoteSource(row.noteSource) && row.noteSource.noteId === noteId;
       })
-      .map((value) => itemFromPersisted(migratePersistedItem(value)));
+      .map((value) => itemFromPersisted(value));
   }
 
   async updateNote(note: NoteRecord): Promise<NoteRecord> {
@@ -2657,6 +2722,7 @@ export class ValRecallRepository implements ReviewPersistence {
         drafts,
         learningReceipts,
         reviewSessions,
+        birthdayRows,
       ] = await Promise.all([
         requestResult(transaction.objectStore(STORE_NAMES.items).getAll()),
         requestResult(transaction.objectStore(STORE_NAMES.reviews).getAll()),
@@ -2674,9 +2740,11 @@ export class ValRecallRepository implements ReviewPersistence {
         requestResult(transaction.objectStore(STORE_NAMES.drafts).getAll()),
         requestResult(transaction.objectStore(STORE_NAMES.learningReceipts).getAll()),
         requestResult(transaction.objectStore(STORE_NAMES.reviewSessions).getAll()),
+        requestResult(transaction.objectStore(STORE_NAMES.birthdays).getAll()),
       ]);
       await done;
 
+      const birthdays = readBirthdayBackupRows(birthdayRows as unknown[]);
       const exportedItems = (items as PersistedLearningItem[]).map(migratePersistedItem);
       const owners = assetOwners(
         exportedItems.map((item) => itemFromPersisted(item)),
@@ -2733,6 +2801,8 @@ export class ValRecallRepository implements ReviewPersistence {
         intakeReceipts: (intakeReceipts as unknown[]).map(readReceipt),
         wallet,
         sync: readSyncBackup({ receipts: syncReceipts, taskRevisions, occurrenceRevisions }),
+        birthdays: birthdays.birthdays,
+        birthdaySettings: birthdays.birthdaySettings,
       };
     } catch (error) {
       if (error instanceof DatabaseError) throw error;
@@ -2823,6 +2893,11 @@ export class ValRecallRepository implements ReviewPersistence {
       imported.taskCompletions,
       imported.taskSkips,
     );
+    // Null before version 12: such a backup leaves the birthdays and their settings alone.
+    const importedBirthdays =
+      imported.schemaVersion >= BIRTHDAY_BACKUP_SCHEMA_VERSION
+        ? readImportedBirthdays(imported.birthdays, imported.birthdaySettings)
+        : null;
 
     assertUnique(
       reviews.map((review) => review.id),
@@ -3033,10 +3108,13 @@ export class ValRecallRepository implements ReviewPersistence {
         }
       }
 
+      // Read before any clear: the replace restamps a restored birthday the desktop had deleted.
+      const localBirthdays = importedBirthdays ? await readStoredBirthdays(transaction) : null;
       if (mode === 'replace') {
         if (!options.restoreWallet) await preserveTaskProvenance(transaction, existingCompletions);
         for (const storeName of Object.values(STORE_NAMES)) {
           if (storeName === STORE_NAMES.wallet || storeName === STORE_NAMES.syncReceipts) continue;
+          if (storeName === STORE_NAMES.birthdays && !importedBirthdays) continue;
           if (
             !options.restoreWallet &&
             (storeName === STORE_NAMES.taskRevisions ||
@@ -3103,6 +3181,8 @@ export class ValRecallRepository implements ReviewPersistence {
             ),
           );
       }
+      if (importedBirthdays && localBirthdays)
+        importBirthdayBackup(transaction, mode, localBirthdays, importedBirthdays, this.clock());
       metaStore.put({
         key: 'databaseSchemaVersion',
         value: DATABASE_VERSION,
@@ -3119,6 +3199,7 @@ export class ValRecallRepository implements ReviewPersistence {
         categories: categories.length,
         notes: notes.length,
         intakeReceipts: intakeReceipts.length,
+        birthdays: importedBirthdays?.entries.filter((entry) => !entry.deleted).length ?? 0,
       };
     } catch (error) {
       try {
@@ -3148,7 +3229,12 @@ export class ValRecallRepository implements ReviewPersistence {
 
   async setMeta<T>(key: string, value: T): Promise<void> {
     const database = await this.open();
-    const transaction = database.transaction(STORE_NAMES.meta, 'readwrite');
+    const companion = key === PERSONAL_COMPANION_KEY;
+    const transaction = database.transaction(
+      companion ? [STORE_NAMES.meta, STORE_NAMES.wallet] : STORE_NAMES.meta,
+      'readwrite',
+    );
+    if (companion) bumpContentRevision(transaction);
     const done = transactionComplete(transaction);
     transaction.objectStore(STORE_NAMES.meta).put({
       key,

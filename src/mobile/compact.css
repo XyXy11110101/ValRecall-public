@@ -1,0 +1,227 @@
+:root {
+  --mobile-canvas: #fffefb;
+  --mobile-ink: #3858b5;
+  --mobile-line: #e2e5e5;
+}
+.mobile-shell {
+  padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    calc(96px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+.mobile-header {
+  min-height: 48px;
+  gap: 9px;
+}
+.mobile-companion-head {
+  width: 38px;
+  height: 38px;
+}
+.mobile-header h1 {
+  font-size: 26px;
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+}
+.mobile-header .mobile-muted {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.mobile-header .mobile-add-button,
+.mobile-save-button {
+  border-radius: 10px;
+  min-height: 44px;
+  box-shadow: none;
+}
+.mobile-sync-summary {
+  margin: 0;
+  column-gap: 4px;
+}
+.mobile-sync-summary button {
+  font-size: 13px;
+  min-height: 44px;
+}
+.mobile-sync-action.secondary {
+  background: transparent;
+}
+.mobile-page {
+  gap: 16px;
+}
+.mobile-module {
+  background: transparent;
+  border-radius: 0;
+  padding: 8px 0;
+}
+.mobile-module + .mobile-module {
+  border-top: 1px solid var(--mobile-line);
+}
+.mobile-module h2 {
+  font-size: 17px;
+}
+.mobile-shell .mobile-today {
+  padding: 0;
+}
+.mobile-module-heading {
+  gap: 6px;
+  justify-content: flex-start;
+  border-bottom: 1px solid var(--mobile-line);
+  margin: 0;
+  min-height: 44px;
+}
+.mobile-module-heading .task-organize-open {
+  margin-left: auto;
+}
+.mobile-task {
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  column-gap: 0;
+  align-items: center;
+  padding: 0;
+  min-height: 52px;
+}
+.mobile-task:last-child {
+  padding: 0;
+  border-bottom: 1px solid var(--mobile-line);
+}
+.mobile-task h3 {
+  padding: 0;
+  min-width: 0;
+}
+.mobile-task .task-disclosure {
+  width: 100%;
+  min-height: 51px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  background: transparent;
+  color: var(--mobile-text);
+  border: 0;
+  border-radius: 6px;
+  padding: 0 3px;
+  font-size: 16px;
+  line-height: 1.45;
+}
+.task-disclosure span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.task-disclosure time {
+  margin-left: auto;
+  flex: none;
+  color: var(--mobile-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.task-flag {
+  font-size: 12px;
+  font-weight: 500;
+  color: #656d78;
+}
+.task-flag.high {
+  color: #a03c38;
+}
+.mobile-task .mobile-complete {
+  margin: 0;
+  height: 48px;
+  width: 44px;
+}
+.mobile-checkbox {
+  width: 20px;
+  height: 20px;
+}
+.mobile-task .mobile-undo {
+  color: #426747;
+}
+.mobile-task .mobile-task-more {
+  grid-column: 3;
+  grid-row: 1;
+}
+.mobile-task-more > summary {
+  width: 44px;
+  min-height: 44px;
+}
+.task-expanded-note {
+  grid-column: 2 / -1;
+  margin: 0 0 6px;
+  border-left: 2px solid #c8d3ed;
+  padding: 2px 10px;
+  color: #495264;
+  font-size: 14px;
+  white-space: pre-wrap;
+}
+.mobile-task .mobile-task-meta {
+  grid-column: 2 / -1;
+  margin: 0 0 6px;
+  font-size: 12px;
+}
+.mobile-bottom-nav {
+  bottom: max(6px, env(safe-area-inset-bottom));
+  box-shadow: 0 2px 12px #1d1d1f14;
+}
+.mobile-bottom-nav button {
+  min-height: 46px;
+}
+.mobile-subpage-bar {
+  border-bottom: 1px solid var(--mobile-line);
+}
+.mobile-birthday-list .mobile-birthday-row > summary,
+.mobile-settings-row {
+  min-height: 48px;
+}
+.mobile-birthday-list .mobile-birthday-row {
+  border-radius: 0;
+}
+.mobile-shell .mobile-wallet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 14px;
+  padding-block: 16px;
+}
+.mobile-wallet .mobile-balance-label,
+.mobile-wallet > p {
+  grid-column: 1;
+}
+.mobile-wallet .mobile-balance-line {
+  padding: 0;
+  flex-wrap: wrap;
+}
+.mobile-wallet .mobile-balance {
+  font-size: 2.35rem;
+}
+.mobile-wallet #mobile-open-spend {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  width: auto;
+  border-radius: 10px;
+  min-height: 44px;
+}
+.mobile-amount-list dd {
+  font-variant-numeric: tabular-nums;
+}
+.mobile-setting-heading,
+.mobile-history summary strong {
+  font-weight: 600;
+}
+.mobile-settings-row,
+.mobile-history > details > summary {
+  padding-block: 10px;
+  min-height: 48px;
+}
+.mobile-birthday-row > summary {
+  padding-block: 8px;
+}
+.mobile-birthday-actions button {
+  min-height: 44px;
+  border-radius: 9px;
+}
+.mobile-shell .mobile-balance {
+  font-variant-numeric: tabular-nums;
+}
+.mobile-shell form input,
+.mobile-shell form textarea,
+.mobile-shell form select {
+  border-radius: 9px;
+}
+.mobile-task.is-done .task-disclosure span {
+  text-decoration: line-through;
+  color: var(--mobile-muted);
+}

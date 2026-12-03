@@ -52,7 +52,7 @@ describe('reading data and capture semantics', () => {
       expect((await repo.listItems({ query })).map((entry) => entry.id)).toEqual([item.id]);
     }
     const exported = await repo.exportData();
-    expect(exported.schemaVersion).toBe(11);
+    expect(exported.schemaVersion).toBe(12);
     expect(exported.items[0]).toMatchObject({ schemaVersion: 4, readingSource: source });
     const other = database();
     await other.importData(exported, 'replace');

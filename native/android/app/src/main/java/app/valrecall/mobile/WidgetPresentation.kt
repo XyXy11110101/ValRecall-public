@@ -44,6 +44,8 @@ data class WidgetModel(
     val next: WidgetRowModel?,
     val countLabel: String,
     val description: String,
+    /** The nearest birthday within seven days (BirthdayRules.widgetLine), or null. */
+    val birthday: String? = null,
 )
 
 /** Pure display rules: what each state says and shows. No Android types, so JVM-testable. */
@@ -51,6 +53,24 @@ object WidgetPresentation {
     const val COLLECTION_LIMIT = 50
     const val MORE_ITEM_ID = Long.MIN_VALUE
     private val weekdays = arrayOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+    /** The states that show a day; a problem state keeps its own lines. */
+    private val birthdayModes = setOf(WidgetMode.TASKS, WidgetMode.ALL_DONE, WidgetMode.NEXT_ONLY, WidgetMode.EMPTY)
+
+    /** Adds the birthday line, which the content description reads too. */
+    fun withBirthday(model: WidgetModel, line: String?): WidgetModel =
+        if (line == null || model.mode !in birthdayModes) model
+        else model.copy(birthday = line, description = "${model.description}，$line")
+
+    /** Medium shows the birthday line in place of the bubble; the other sizes keep the bubble. */
+    fun bubbleText(model: WidgetModel, size: WidgetSize): String =
+        if (size == WidgetSize.MEDIUM) model.birthday ?: model.bubble else model.bubble
+
+    /** Large, and the API 26–30 layout drawn as large, follow the date with the birthday line. */
+    fun dateText(model: WidgetModel, size: WidgetSize): String {
+        val date = model.dateLabel ?: "ValRecall"
+        val line = model.birthday
+        return if (size == WidgetSize.LARGE && line != null) "$date · $line" else date
+    }
 
     /**
      * [fallbackDate] only runs when the display has no date (a missing or unreadable cache), so the

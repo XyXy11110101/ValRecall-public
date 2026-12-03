@@ -5,7 +5,11 @@ import { Header, Notice } from '../shared/components';
 import { requestEditorLeaveAsync } from '../shared/edit-protection';
 import { AddWorkspace, type AddEntryRequest } from '../authoring/AddWorkspace';
 import { DashboardNavigation } from './DashboardNavigation';
-import { displayError, refreshReviewReminders } from '../shared/extension';
+import {
+  displayError,
+  refreshBirthdayReminders,
+  refreshReviewReminders,
+} from '../shared/extension';
 import {
   DEFAULT_PREFERENCES,
   loadPreferences,
@@ -14,12 +18,18 @@ import {
 import { StatisticsView } from './StatisticsView';
 import { DataView } from './DataView';
 import {
+  birthdayIdFromSearch,
   dashboardViewFromSearch,
   dashboardHistoryIndex,
   isAddView,
   type DashboardView,
   writeDashboardViewToHistory,
 } from './dashboard-route';
+import { BirthdaysView, type BirthdayFocusRequest } from './BirthdaysView';
+import { birthdayFeature as defaultBirthdayFeature, birthdayRepository } from './services';
+import type { BirthdayRepairRepository } from './BirthdayRepairNotice';
+import { useBirthdayFeature, type BirthdayFeatureStore } from '../shared/birthday-feature';
+import { DEFAULT_BIRTHDAY_SETTINGS } from '../models/birthday-replica';
 import { AllowanceLedgerView } from './AllowanceLedgerView';
 import { HomeView, type HomeItemsLoader, type HomeTaskSummaryLoader } from './HomeView';
 import { LibraryView } from './LibraryView';
@@ -44,16 +54,30 @@ export interface DashboardAppProps {
   preferenceLoader?: () => Promise<ValRecallPreferences>;
   homeItemsLoader?: HomeItemsLoader;
   homeTaskSummaryLoader?: HomeTaskSummaryLoader;
+  /** The birthday switch as this page knows it. */
+  birthdayFeatureStore?: BirthdayFeatureStore;
+  /** Where the data page clears unreadable birthdays. */
+  birthdayRepair?: BirthdayRepairRepository;
 }
 
 export function DashboardApp({
   preferenceLoader = loadPreferences,
   homeItemsLoader,
   homeTaskSummaryLoader,
+  birthdayFeatureStore = defaultBirthdayFeature,
+  birthdayRepair = birthdayRepository,
 }: DashboardAppProps = {}) {
   const [view, setView] = useState<DashboardView>(() =>
     dashboardViewFromSearch(window.location.search),
   );
+  const birthdays = useBirthdayFeature(birthdayFeatureStore);
+  // A birthday form with typed changes keeps its page when the switch goes off elsewhere.
+  const [birthdayFormDirty, setBirthdayFormDirty] = useState(false);
+  const showBirthdays = birthdays.enabled || birthdayFormDirty;
+  const [birthdayFocus, setBirthdayFocus] = useState<BirthdayFocusRequest | null>(() => {
+    const birthdayId = birthdayIdFromSearch(window.location.search);
+    return view === 'birthdays' && birthdayId ? { key: 0, birthdayId } : null;
+  });
   const [preferences, setPreferences] = useState<ValRecallPreferences>(DEFAULT_PREFERENCES);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -89,6 +113,10 @@ export function DashboardApp({
   const restoringHistory = useRef(false);
 
   useEffect(() => subscribeSyncDataChanged(() => setRevision((current) => current + 1)), []);
+  // On page start and after every data change, the birthday switch is read again.
+  useEffect(() => {
+    void birthdayFeatureStore.refresh();
+  }, [birthdayFeatureStore, revision]);
 
   useEffect(() => {
     let active = true;
@@ -140,6 +168,12 @@ export function DashboardApp({
             ? { key: ++requestSequence.current, itemId: id }
             : null,
         );
+        const birthdayId = birthdayIdFromSearch(window.location.search);
+        setBirthdayFocus(
+          nextView === 'birthdays' && birthdayId
+            ? { key: ++requestSequence.current, birthdayId }
+            : null,
+        );
       }
       const queryView = new URLSearchParams(window.location.search).get('view');
       if (nextView !== view) {
@@ -188,6 +222,12 @@ export function DashboardApp({
         console.warn('[ValRecall] Review reminder refresh failed.', result.error);
       }
     });
+    // Imports and delete-all change birthdays too, and the switch with them.
+    void refreshBirthdayReminders().then((result) => {
+      if (!result.ok) {
+        console.warn('[ValRecall] Birthday reminder refresh failed.', result.error);
+      }
+    });
   };
   const navigateTo = async (nextView: DashboardView, prepare?: () => void) => {
     if (nextView === view && !prepare) return;
@@ -207,6 +247,7 @@ export function DashboardApp({
     }
     if (nextView !== 'review') setReviewStartRequest(null);
     if (nextView !== 'library') setDetailRequest(null);
+    setBirthdayFocus(null);
     const queryView = new URLSearchParams(window.location.search).get('view');
     focusAfterNavigationRef.current = true;
     safeViewTransition(
@@ -243,6 +284,14 @@ export function DashboardApp({
       writeDashboardViewToHistory('home', 'replace');
       setView('home');
     }, [rewards, view]);
+  // With the switch off the birthday page does not exist; replaced for the same reason as above.
+  // It waits for the first read, so a notification that opens the page is not sent away early,
+  // and for an open form with typed changes to be saved or closed.
+  useEffect(() => {
+    if (view !== 'birthdays' || !birthdays.loaded || showBirthdays) return;
+    writeDashboardViewToHistory('home', 'replace');
+    setView('home');
+  }, [birthdays.loaded, showBirthdays, view]);
   const openTaskEditor = (request: TaskEditorRequestInput) => {
     navigateTo('tasks', () => {
       taskEditorRequestKey.current += 1;
@@ -288,6 +337,7 @@ export function DashboardApp({
               <DashboardNavigation
                 view={view}
                 ready={ready}
+                birthdaysEnabled={birthdays.enabled}
                 onNavigate={(next) =>
                   next === 'review'
                     ? startReview()
@@ -365,6 +415,8 @@ export function DashboardApp({
                       onOpenReminderSettings={openReminderSettings}
                       onOpenAllowance={() => navigateTo('allowance')}
                       onTasksChanged={changed}
+                      birthdaysEnabled={birthdays.enabled}
+                      onOpenBirthdays={() => navigateTo('birthdays')}
                       preferences={preferences}
                       {...(homeItemsLoader ? { loadItems: homeItemsLoader } : {})}
                       {...(homeTaskSummaryLoader ? { loadTaskSummary: homeTaskSummaryLoader } : {})}
@@ -394,6 +446,28 @@ export function DashboardApp({
                       onEditorRequestConsumed={() => setTaskEditorRequest(null)}
                     />
                   )}
+                  {view === 'birthdays' &&
+                    (showBirthdays ? (
+                      <BirthdaysView
+                        revision={revision}
+                        onChanged={changed}
+                        onCreateTask={(initial) => openTaskEditor({ mode: 'create', initial })}
+                        focusRequest={birthdayFocus}
+                        onFocusRequestConsumed={() => setBirthdayFocus(null)}
+                        onDirtyChange={setBirthdayFormDirty}
+                        wishLeadMinutes={
+                          birthdays.settings?.reminders.wishLeadMinutes ??
+                          DEFAULT_BIRTHDAY_SETTINGS.reminders.wishLeadMinutes
+                        }
+                      />
+                    ) : (
+                      !birthdays.loaded && (
+                        <section className="card dashboard-loading-state" role="status">
+                          <span className="motion-loading-indicator" aria-hidden="true" />
+                          <span>正在加载生日…</span>
+                        </section>
+                      )
+                    ))}
                   {view === 'settings' && (
                     <SettingsView
                       initialCategory={settingsInitialCategory}
@@ -401,6 +475,10 @@ export function DashboardApp({
                       onSaved={setPreferences}
                       onOpenData={() => navigateTo('data')}
                       onOpenWardrobe={WardrobeView ? () => navigateTo('wardrobe') : undefined}
+                      onBirthdaySettingsChanged={(settings) =>
+                        birthdayFeatureStore.publish(settings)
+                      }
+                      dataRevision={revision}
                     />
                   )}
                   {view === 'wardrobe' && WardrobeView && (
@@ -419,7 +497,11 @@ export function DashboardApp({
                     </Suspense>
                   )}
                   {view === 'data' && (
-                    <DataView onChanged={changed} onBackToSettings={() => navigateTo('settings')} />
+                    <DataView
+                      onChanged={changed}
+                      onBackToSettings={() => navigateTo('settings')}
+                      birthdayRepair={birthdayRepair}
+                    />
                   )}
                   {view === 'statistics' && <StatisticsView revision={revision} />}
                   {__VALRECALL_PUBLIC_RELEASE__

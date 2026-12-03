@@ -14,7 +14,34 @@ export type NativeRequestType =
   | 'sync'
   | 'widget.publish'
   | 'navigation.consume'
-  | 'navigation.inputReady';
+  | 'navigation.inputReady'
+  | 'birthdays.publish'
+  | 'notifications.status'
+  | 'notifications.request'
+  | 'notifications.test'
+  | 'notifications.settings'
+  | 'clipboard.write';
+
+const SHORT_WAIT_MS = 10_000;
+const LONG_WAIT_MS = 120_000;
+const SHORT_WAIT_TYPES: ReadonlySet<NativeRequestType> = new Set([
+  'widget.publish',
+  'navigation.consume',
+  'navigation.inputReady',
+  'birthdays.publish',
+  'notifications.status',
+  'notifications.test',
+  'notifications.settings',
+  'clipboard.write',
+]);
+
+/**
+ * How long a request waits for the app. Camera, permission and network requests need user or
+ * network time; quick local requests fail fast.
+ */
+export function nativeRequestTimeout(type: NativeRequestType): number {
+  return SHORT_WAIT_TYPES.has(type) ? SHORT_WAIT_MS : LONG_WAIT_MS;
+}
 
 export class NativeBridgeError extends Error {
   constructor(
@@ -60,13 +87,10 @@ export function nativeRequest(type: NativeRequestType, payload: unknown = {}): P
       }
     };
     // Camera/permission dialogs need user time; a killed process never acknowledges an operation.
-    const timer = setTimeout(
-      () => {
-        finish();
-        reject(new Error('连接超时，请重试。'));
-      },
-      type.startsWith('widget.') || type.startsWith('navigation.') ? 10_000 : 120_000,
-    );
+    const timer = setTimeout(() => {
+      finish();
+      reject(new Error('连接超时，请重试。'));
+    }, nativeRequestTimeout(type));
     window.addEventListener('valrecall-native-result', listener);
     try {
       native.request(JSON.stringify({ id, type, payload }));

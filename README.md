@@ -2,9 +2,20 @@
 
 看视频时按一个快捷键，把这一刻记下来。写一个问题，到时间再来回答。
 
-ValRecall 是 Microsoft Edge 扩展。它支持 B 站、YouTube 和抖音的视频页。它会保存视频时间、当前画面和能读到的字幕，用 FSRS 算法安排复习。数据只存在你的电脑上。不用注册账号。
+Windows App 可独立管理待办、复习、伙伴和手机同步。Edge 或 Chrome 的采集侧栏支持 B 站、YouTube 和抖音的视频页，记录时间、画面和可读取的字幕，再由 FSRS 安排复习。资料保存在本机。安装和迁移步骤见 [Windows App 使用说明](docs/WINDOWS_APP.zh-CN.md)。
 
-## 安装
+## 选择安装包
+
+在 [GitHub Releases](https://github.com/XyXy11110101/ValRecall-public/releases/latest) 下载对应的 ZIP。
+
+| 使用方式                                       | 下载文件                           | 打开位置                                                                                                     |
+| ---------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Windows 电脑管理待办、复习和提醒，浏览器只采集 | `ValRecall-Windows-x64-public.zip` | 解压后双击 `ValRecall/ValRecall.exe`，浏览器采集与旧数据迁移见 [Windows 使用说明](docs/WINDOWS_APP.zh-CN.md) |
+| 继续在 Edge 里使用完整功能                     | `ValRecall-0.2.0.zip`              | 解压后在 Edge 加载含有 `manifest.json` 的文件夹                                                              |
+
+已经在用完整扩展的用户，请先导出备份。迁往桌面时，两种扩展共用同一公开版身份。先在原扩展导出迁移包，等桌面资料核对无误，再切换采集扩展。
+
+### 完整扩展的安装
 
 你不需要会编程。这个扩展没有上架应用商店，所以要用 Edge 的“开发人员模式”来加载。
 
@@ -20,7 +31,7 @@ ValRecall 是 Microsoft Edge 扩展。它支持 B 站、YouTube 和抖音的视�
 
 Edge 有时会提示“关闭开发人员模式下的扩展”或“关闭开发人员模式?”。不要选择关闭，否则 ValRecall 就不能用了。如果有“2 周后提醒”，可以选它。
 
-### 更新
+### 更新完整扩展
 
 1. 先在 ValRecall 里导出一份备份（见下面的“备份”）。
 2. 下载新版 zip，解压。
@@ -40,27 +51,30 @@ Edge 有时会提示“关闭开发人员模式下的扩展”或“关闭开发
 
 首页的待办可以点“开始”，把一件放进“工作中”卡片。卡片里可以写明计划：开始和结束时间、交付物和完成标准，比如“看完第九章，并写下三条笔记”，而不是只写“学习中”。计划只存在这台电脑上，不会同步到手机。
 
+生日提醒默认关闭，在“设置”的“提醒”里打开。可以添加生日，每个生日可以写一段祝福语。每天在设定的时间（默认 09:00）提醒当天、1 天后和 7 天后的生日；勾了“卡点提醒”的生日，前一晚 23:55 再提醒一次。“复制祝福语”点一下就能复制，ValRecall 不会替你发消息。桌面版在 App 打开或留在托盘时提醒；完整扩展需要 Edge 运行。自己构建的手机版也能提醒，App 关着也会提醒，见 [docs/ANDROID.md](docs/ANDROID.md)。生日只存在你自己的电脑和配对的手机上。
+
 网站改版后，字幕、作者这些信息可能读不到。缺这些信息时仍然可以保存。
 
-## 这个版本没有什么
+## 伙伴和界面
 
-- 没有角色形象。代码里还留着这部分功能，但这个版本没有任何角色图片。
+- 默认伙伴是一只小熊。在「设置 → 我的伙伴」中可换上自己的图片，设置名字和台词，也可以隐藏伙伴。
 - 没有 MiSans 字体。它的授权不允许单独分发，这里用霞鹜文楷和思源黑体。
 - 这个版本和作者自用的版本不同。这个仓库由作者的个人版本导出，所以代码里能看到 `__VALRECALL_PUBLIC_RELEASE__` 这样的开关。
 - 界面是中文的，没有英文版。少数文字还是英文。每次复习的评分按钮都是英文（Again、Hard、Good、Easy），复习总结里也用这些名称。部分错误提示和“技术提取详情”也是英文。
 
 零花钱奖励默认隐藏。这个开关只管显示。关着时，账本照常记录，这些记录也会进入导出文件和手机同步。它只是自我奖励的记录，不是真钱。
 
-## 手机版和同步助手（进阶，要自己构建）
+## 手机和局域网同步
 
-这部分不需要也能正常使用。本仓库不提供手机安装包和同步助手安装包，需要你自己构建。
+Windows 桌面包已经包含同步助手。Android 提供源码和构建说明；使用完整扩展时，也可按同步说明单独构建助手。
 
 - 手机版：见 [docs/ANDROID.md](docs/ANDROID.md)。
-- 手机和电脑在同一个 Wi-Fi 下同步待办：见 [docs/LOCAL_SYNC.md](docs/LOCAL_SYNC.md)。
+- 手机和电脑在同一个 Wi-Fi 下同步待办和生日：见 [docs/LOCAL_SYNC.md](docs/LOCAL_SYNC.md)。
 
 ## 你的数据
 
-- 学习内容、截图和复习记录只存在这台电脑的 Edge 里。
+- 桌面版的学习内容、截图和复习记录存在电脑的 App 资料库。完整扩展把这些内容保存在当前浏览器用户资料里。
+- 生日通知会显示名字。生日只在你自己的电脑和配对的手机之间同步。
 - 没有账号，没有云同步，没有统计，没有广告。
 - 只有你主动捕获时，才会读取当前页面。
 
@@ -68,7 +82,7 @@ Edge 有时会提示“关闭开发人员模式下的扩展”或“关闭开发
 
 ## 备份
 
-**卸载扩展会删除全部数据。** 换电脑或重装 Edge 也一样。
+**卸载完整扩展会删除它的浏览器资料库。** 桌面 App 拥有自己的资料库。换电脑或重装前，请从实际使用的版本导出备份。
 
 建议每周导出一次。在 ValRecall 打开“设置”，进“备份与恢复”，点“导出全部数据”，把文件存到安全的地方。导出后，请确认文件已经存好。这个文件含有你的全部学习内容，不要发给别人。
 
@@ -105,8 +119,6 @@ zip 在 `build/release`。常用检查命令：`npm run typecheck`、`npm run li
 
 ## English summary
 
-ValRecall is a Microsoft Edge extension for remembering moments from Bilibili, YouTube and Douyin videos. Press Alt+Shift+M while watching, write a question, and review it later on an FSRS schedule. All data stays in your browser: there is no account, cloud sync or analytics.
+ValRecall is a local-first Windows app for study, spaced repetition, tasks and birthday reminders. The desktop package includes a capture extension for Edge or Chrome, a focus window and a customizable companion. The full Edge extension is also available for users who keep their library in the browser.
 
-To install, download the zip from [Releases](https://github.com/XyXy11110101/ValRecall-public/releases) and unzip it to a folder you will keep. Open `edge://extensions`, turn on developer mode and load that folder. To update, replace the folder's contents and reload the extension; do not remove it, because removing it deletes your data. Export a backup from Settings first.
-
-This edition has no character art and differs from the author's personal one. The interface is in Chinese, with no English version. The rating buttons on every review (Again, Hard, Good, Easy), a few error messages and technical details are still in English. The Android app and the Windows sync helper are optional and you build them yourself. To build the extension, use Node 22 and run `npm ci` then `npm run build`. Licensed under MIT.
+Download the Windows x64 package or the full extension from [Releases](https://github.com/XyXy11110101/ValRecall-public/releases/latest). Existing users should back up their library before migration. Optional Android sync works on a paired local network. The Android client is distributed as source. The interface is in Chinese.

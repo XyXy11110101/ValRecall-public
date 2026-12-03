@@ -3,7 +3,7 @@ import { captureSourceDraft } from './capture-source-draft';
 import type { PersistedMetaRecord } from './types';
 
 export const DATABASE_NAME = 'valrecall';
-export const DATABASE_VERSION = 6;
+export const DATABASE_VERSION = 7;
 
 export const STORE_NAMES = {
   items: 'items',
@@ -22,6 +22,7 @@ export const STORE_NAMES = {
   drafts: 'drafts',
   learningReceipts: 'learningReceipts',
   reviewSessions: 'reviewSessions',
+  birthdays: 'birthdays',
 } as const;
 
 export const INDEX_NAMES = {
@@ -151,6 +152,18 @@ const migrations: Migration[] = [
       transaction.objectStore(STORE_NAMES.meta).put({
         key: 'databaseSchemaVersion',
         value: 6,
+        updatedAt: new Date().toISOString(),
+      });
+    },
+  },
+  {
+    version: 7,
+    migrate(database, transaction) {
+      // Birthday records, tombstones and the one settings row. Nothing older is touched.
+      database.createObjectStore(STORE_NAMES.birthdays, { keyPath: 'id' });
+      transaction.objectStore(STORE_NAMES.meta).put({
+        key: 'databaseSchemaVersion',
+        value: 7,
         updatedAt: new Date().toISOString(),
       });
     },

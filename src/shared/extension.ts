@@ -146,6 +146,45 @@ export async function refreshReviewReminders(): Promise<TestReminderResponse> {
   }
 }
 
+/** Outside the extension there are no alarms to refresh, so that counts as done. */
+export async function refreshBirthdayReminders(): Promise<TestReminderResponse> {
+  if (!hasExtensionRuntime()) return { ok: true };
+  try {
+    const response: unknown = await chrome.runtime.sendMessage({
+      type: MESSAGE_TYPES.refreshBirthdayReminders,
+      version: MESSAGE_PROTOCOL_VERSION,
+    });
+    return isTestReminderResponse(response)
+      ? response
+      : { ok: false, error: '生日提醒没刷新，请重试。' };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error && error.message ? error.message : '生日提醒没刷新，请重试。',
+    };
+  }
+}
+
+export async function sendTestBirthdayReminder(): Promise<TestReminderResponse> {
+  if (!hasExtensionRuntime()) {
+    return { ok: false, error: '测试通知只能在 Edge 扩展里发送。' };
+  }
+  try {
+    const response: unknown = await chrome.runtime.sendMessage({
+      type: MESSAGE_TYPES.sendTestBirthdayReminder,
+      version: MESSAGE_PROTOCOL_VERSION,
+    });
+    return isTestReminderResponse(response)
+      ? response
+      : { ok: false, error: '测试通知没发出，请重试。' };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error && error.message ? error.message : '测试通知没发出，请重试。',
+    };
+  }
+}
+
 export async function getReminderStatus(): Promise<ReminderStatusResponse> {
   if (!hasExtensionRuntime()) {
     return {

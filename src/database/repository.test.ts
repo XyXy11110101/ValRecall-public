@@ -1112,6 +1112,7 @@ describe('ValRecallRepository', () => {
       categories: 0,
       notes: 0,
       intakeReceipts: 0,
+      birthdays: 0,
     });
     const restored = await repository.getItem('exported');
     expect(restored?.fsrsCard.due).toBeInstanceOf(Date);

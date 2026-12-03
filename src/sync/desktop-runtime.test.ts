@@ -33,6 +33,71 @@ describe('desktop sync wiring', () => {
       expect(notify).toHaveBeenCalledOnce();
     },
   );
+  it.each([true, false])(
+    'refreshes dashboards after a birthdays request only when it changed the store (%s)',
+    async (changed) => {
+      const { port, notify } = fixture();
+      const mergeBirthdays = vi.fn(async () => ({
+        merged: 0,
+        rejectedIds: [],
+        tombstones: [],
+        changed,
+      }));
+      const api = desktopSyncDependencies(
+        { ...port, mergeBirthdays, getBirthdayReplica: vi.fn() },
+        notify,
+      );
+      expect(
+        await api.onSync({
+          deviceId: 'phone',
+          request: {
+            version: 2,
+            type: 'birthdays',
+            epoch: 'epoch',
+            replica: { version: 1, entries: [], settings: null },
+          },
+        }),
+      ).toMatchObject({ type: 'birthdays', merged: 0, skipped: [] });
+      expect(mergeBirthdays).toHaveBeenCalledOnce();
+      expect(notify).toHaveBeenCalledTimes(changed ? 1 : 0);
+    },
+  );
+  it.each([true, false])(
+    'refreshes the birthday reminders after a birthdays request only when it changed the store (%s)',
+    async (changed) => {
+      const { port, notify } = fixture();
+      const onBirthdaysChanged = vi.fn();
+      const api = desktopSyncDependencies(
+        {
+          ...port,
+          mergeBirthdays: vi.fn(async () => ({
+            merged: 1,
+            rejectedIds: [],
+            tombstones: [],
+            changed,
+          })),
+          getBirthdayReplica: vi.fn(),
+        },
+        notify,
+        onBirthdaysChanged,
+      );
+      await api.onSync({
+        deviceId: 'phone',
+        request: {
+          version: 2,
+          type: 'birthdays',
+          epoch: 'epoch',
+          replica: { version: 1, entries: [], settings: null },
+        },
+      });
+      await api.onSync({
+        deviceId: 'phone',
+        request: { version: 2, type: 'push', epoch: 'epoch', operations: [] },
+      });
+      expect(onBirthdaysChanged).toHaveBeenCalledTimes(changed ? 1 : 0);
+      expect(notify).toHaveBeenCalledTimes(changed ? 2 : 1);
+    },
+  );
   it('validates notifications and detaches the listener', () => {
     const onChange = vi.fn();
     const addListener = vi.fn();

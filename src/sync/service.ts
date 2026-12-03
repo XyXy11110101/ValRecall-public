@@ -1,12 +1,17 @@
+import { compareCodeUnits, type BirthdayEntry } from '../models/birthday';
+import type { BirthdaySettings } from '../models/birthday-replica';
 import {
   readSyncRequest,
+  type ReceivedBirthdaysRequest,
+  type SyncBirthdayMerge,
+  type SyncBirthdayReplica,
   type SyncOperation,
   type SyncReceipt,
   type SyncResponse,
   type SyncSnapshot,
   type SyncChangeState,
 } from './contracts';
-import { SyncDataError } from './protocol';
+import { SyncDataError, SyncEpochError } from './protocol';
 import {
   computerTimeZone,
   isRecord,
@@ -25,7 +30,23 @@ export interface DesktopSyncPort {
     operations: SyncOperation[],
     creationRewards?: boolean,
   ): Promise<SyncReceipt[]>;
+  /**
+   * Merges a phone's birthday entries and settings in one write that also checks `epoch`, and
+   * throws SyncEpochError when it changed. Birthdays sync only when both birthday methods exist.
+   */
+  mergeBirthdays?(
+    epoch: string,
+    entries: readonly BirthdayEntry[],
+    settings: BirthdaySettings | null,
+  ): Promise<SyncBirthdayMerge>;
+  /**
+   * Every stored birthday entry, tombstones included, and the settings, read in one transaction
+   * that also checks `epoch` and throws SyncEpochError when it changed.
+   */
+  getBirthdayReplica?(epoch: string): Promise<SyncBirthdayReplica>;
 }
+
+const EPOCH_CHANGED_MESSAGE = '电脑已恢复或重建数据，请重新配对。旧待同步记录不会自动重放。';
 
 /** Only one bounded immutable snapshot lives in memory; no raw data is logged or persisted here. */
 export class DesktopSyncService {
@@ -41,7 +62,57 @@ export class DesktopSyncService {
     private readonly clock = () => Date.now(),
     private readonly zone = computerTimeZone,
     private readonly id = () => crypto.randomUUID(),
+    /** Called after a birthdays request changed the desktop's store. */
+    private readonly onBirthdaysChanged: () => void = () => undefined,
   ) {}
+
+  private supportsBirthdays(): boolean {
+    return Boolean(this.port.mergeBirthdays && this.port.getBirthdayReplica);
+  }
+
+  private async mergeBirthdays(
+    epoch: string,
+    request: ReceivedBirthdaysRequest,
+  ): Promise<SyncResponse> {
+    if (!this.port.mergeBirthdays || !this.port.getBirthdayReplica)
+      throw new SyncDataError('电脑不支持生日同步，请更新。');
+    const result = await this.port.mergeBirthdays(
+      epoch,
+      request.replica.entries,
+      request.replica.settings,
+    );
+    if (result.changed) this.onBirthdaysChanged();
+    const skipped = [...new Set([...request.skipped, ...result.rejectedIds])].sort(
+      compareCodeUnits,
+    );
+    return {
+      version: 2,
+      type: 'birthdays',
+      epoch,
+      merged: result.merged,
+      skipped,
+      tombstones: result.tombstones,
+    };
+  }
+
+  /**
+   * The task snapshot JSON with the whole birthday replica appended under `birthdays`. Read after
+   * the task snapshot and under the same epoch, so one pull carries both. Left out when the result
+   * would not fit or the replica cannot be read, so the tasks still sync; an absent block changes
+   * no phone row. An epoch change still fails the pull.
+   */
+  private async withBirthdays(snapshot: SyncSnapshot, json: string): Promise<string> {
+    if (!this.port.getBirthdayReplica || !this.port.mergeBirthdays) return json;
+    let replica: SyncBirthdayReplica;
+    try {
+      replica = await this.port.getBirthdayReplica(snapshot.epoch);
+    } catch (error) {
+      if (error instanceof SyncEpochError) throw error;
+      return json;
+    }
+    const extended = JSON.stringify({ ...snapshot, birthdays: replica });
+    return extended.length > SYNC_MAX_SNAPSHOT_CHARACTERS ? json : extended;
+  }
 
   async handle(deviceId: string, input: unknown): Promise<SyncResponse> {
     if (isRecord(input) && input.version === 1)
@@ -82,7 +153,7 @@ export class DesktopSyncService {
           version: 2,
           type: 'error',
           code: 'EPOCH_CHANGED',
-          message: '电脑已恢复或重建数据，请重新配对。旧待同步记录不会自动重放。',
+          message: EPOCH_CHANGED_MESSAGE,
         };
       }
       if (request.type === 'capabilities')
@@ -93,7 +164,9 @@ export class DesktopSyncService {
           protocol: 2,
           wallet: 2,
           taskCreationReward: 5,
+          taskOrganization: 1,
           ...(this.port.getChangeState ? { changeProbe: 1 as const } : {}),
+          ...(this.supportsBirthdays() ? { birthdays: 1 as const } : {}),
         };
       if (request.type === 'push') {
         const receipts = await this.port.applyOperations(
@@ -104,6 +177,7 @@ export class DesktopSyncService {
         );
         return { version: 2, type: 'receipts', epoch, receipts };
       }
+      if (request.type === 'birthdays') return await this.mergeBirthdays(epoch, request);
       if (request.token === null) {
         const snapshot = await this.port.getSnapshot(this.zone());
         // Restore may have occurred between the epoch read and atomic snapshot.
@@ -114,14 +188,18 @@ export class DesktopSyncService {
             code: 'EPOCH_CHANGED',
             message: '电脑数据已更换，请重新配对。',
           };
-        const json = JSON.stringify(snapshot);
-        if (json.length > SYNC_MAX_SNAPSHOT_CHARACTERS)
+        let tasks = JSON.stringify(snapshot);
+        if (tasks.length > SYNC_MAX_SNAPSHOT_CHARACTERS && snapshot.personalCompanion) {
+          tasks = JSON.stringify({ ...snapshot, personalCompanion: undefined });
+        }
+        if (tasks.length > SYNC_MAX_SNAPSHOT_CHARACTERS)
           return {
             version: 2,
             type: 'error',
             code: 'TOO_LARGE',
             message: '任务快照超过手机版容量限制，请保留数据并在电脑检查。',
           };
+        const json = request.birthdays === 1 ? await this.withBirthdays(snapshot, tasks) : tasks;
         this.snapshot = {
           deviceId,
           epoch,
@@ -158,6 +236,10 @@ export class DesktopSyncService {
         nextCursor: end < snapshot.json.length ? end : null,
       };
     } catch (error) {
+      if (error instanceof SyncEpochError) {
+        this.snapshot = null;
+        return { version: 2, type: 'error', code: 'EPOCH_CHANGED', message: EPOCH_CHANGED_MESSAGE };
+      }
       return {
         version: 2,
         type: 'error',

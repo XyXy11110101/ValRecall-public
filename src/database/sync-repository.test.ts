@@ -83,7 +83,7 @@ describe('unified wallet migration and atomic task changes', () => {
     });
     await test.sync.getSnapshot(timeZone);
     expect(test.legacyLoader).toHaveBeenCalledTimes(1);
-    expect((await test.repository.open()).version).toBe(6);
+    expect((await test.repository.open()).version).toBe(7);
   });
 
   it('preserves source data and blocks completion if legacy loading or money validation fails', async () => {
@@ -658,7 +658,7 @@ describe('backup version nine and epoch protection', () => {
     const snapshot = await test.sync.getSnapshot(timeZone);
     await test.sync.applyOperations(snapshot.epoch, 'phone', [completion(snapshot)]);
     const backup = await test.repository.exportData();
-    expect(backup.schemaVersion).toBe(11);
+    expect(backup.schemaVersion).toBe(12);
     expect(backup.wallet?.balance).toBe(5);
     expect(backup.sync?.occurrenceRevisions[0]?.rewardAmount).toBe(5);
     expect(backup.sync?.receipts).toHaveLength(1);

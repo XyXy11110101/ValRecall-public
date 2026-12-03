@@ -161,7 +161,7 @@ describe('isolated mobile repository and durable outbox', () => {
     async ({ status }) => {
       await repository.applySnapshot(snapshot());
       const created = await repository.createTask({ title: '读书', recurrence: 'daily' });
-      const database = await requestResult(factory.open('mobile-test', 3));
+      const database = await requestResult(factory.open('mobile-test', 4));
       const transaction = database.transaction('outbox', 'readwrite');
       const done = transactionComplete(transaction);
       transaction.objectStore('outbox').put({ ...created, status });

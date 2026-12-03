@@ -1,7 +1,10 @@
+import { isSyncId } from '../sync/protocol';
+
 export const DASHBOARD_VIEWS = [
   'home',
   'review',
   'tasks',
+  'birthdays',
   'library',
   'settings',
   'data',
@@ -31,11 +34,13 @@ export const PRIMARY_DASHBOARD_TABS: ReadonlyArray<{
   { id: 'statistics', label: '学习统计' },
 ];
 
+/** 生日 is listed only while the birthday switch is on. */
 export const SECONDARY_DASHBOARD_TABS: ReadonlyArray<{
-  id: 'tasks' | 'allowance' | 'settings';
+  id: 'tasks' | 'birthdays' | 'allowance' | 'settings';
   label: string;
 }> = [
   { id: 'tasks', label: '待办' },
+  { id: 'birthdays', label: '生日' },
   { id: 'allowance', label: '零花钱' },
   { id: 'settings', label: '设置' },
 ];
@@ -67,6 +72,15 @@ export function isDashboardView(
   );
 }
 
+/** `?view=birthdays&birthday=<id>` opens the list at that birthday. */
+export const BIRTHDAY_QUERY_PARAMETER = 'birthday';
+
+/** The birthday a route points at, or null when there is none or it is not a valid id. */
+export function birthdayIdFromSearch(search: string): string | null {
+  const id = new URLSearchParams(search).get(BIRTHDAY_QUERY_PARAMETER);
+  return isSyncId(id) ? id : null;
+}
+
 export function writeDashboardViewToHistory(
   view: DashboardView,
   mode: 'push' | 'replace' = 'push',
@@ -74,6 +88,7 @@ export function writeDashboardViewToHistory(
   const url = new URL(window.location.href);
   url.searchParams.set('view', view);
   if (view !== 'library' || mode === 'push') url.searchParams.delete('item');
+  if (view !== 'birthdays' || mode === 'push') url.searchParams.delete(BIRTHDAY_QUERY_PARAMETER);
   const method = mode === 'replace' ? 'replaceState' : 'pushState';
   const previous: unknown = window.history.state;
   const state = typeof previous === 'object' && previous !== null ? previous : {};

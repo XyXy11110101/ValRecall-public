@@ -51,7 +51,17 @@ object NativePolicy {
     private val identifier = Regex("[A-Za-z0-9_-]{1,128}")
     private val fingerprintPattern = Regex("[0-9a-f]{64}")
     private val secretPattern = Regex("[A-Za-z0-9_-]{43}")
-    private val types = setOf("pair.scan", "pair.import", "pair.status", "pair.forget", "sync", "widget.publish", "navigation.consume", "navigation.inputReady")
+    /** The longest text the app copies, in UTF-16 code units. */
+    const val CLIPBOARD_TEXT_MAX = 500
+    private val types = setOf(
+        "pair.scan", "pair.import", "pair.status", "pair.forget", "sync", "widget.publish", "navigation.consume",
+        "navigation.inputReady", "birthdays.publish", "notifications.status", "notifications.request",
+        "notifications.test", "notifications.settings", "clipboard.write",
+    )
+    private val emptyPayloadTypes = setOf(
+        "pair.scan", "pair.status", "pair.forget", "navigation.consume", "notifications.status",
+        "notifications.request", "notifications.test", "notifications.settings",
+    )
 
     fun privateIpv4(host: String): Boolean {
         val parts = host.split('.')
@@ -116,8 +126,15 @@ object NativePolicy {
         require(validIdentifier(id) && type in types) { "请求类型无效。" }
         val payload = value.getJSONObject("payload")
         when (type) {
-            "pair.scan", "pair.status", "pair.forget", "navigation.consume" -> require(payload.length() == 0)
+            in emptyPayloadTypes -> require(payload.length() == 0)
             "widget.publish" -> WidgetPolicy.validatePublish(payload)
+            // The envelope only: a bad row is dropped when the request is handled, never refused here.
+            "birthdays.publish" -> BirthdayPolicy.validatePublish(payload)
+            "clipboard.write" -> {
+                WidgetPolicy.keys(payload, setOf("text"))
+                val text = payload.get("text")
+                require(text is String && text.length in 1..CLIPBOARD_TEXT_MAX) { "复制的文字无效。" }
+            }
             "navigation.inputReady" -> {
                 WidgetPolicy.keys(payload, setOf("id"))
                 require(validIdentifier(WidgetPolicy.text(payload, "id")))

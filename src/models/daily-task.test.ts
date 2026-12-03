@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DAILY_TASK_SCHEMA_VERSION,
   addLocalCalendarDays,
+  calendarDaysBetween,
   isLocalDateKey,
   isTaskScheduledOnDate,
   localDateKey,
@@ -49,6 +50,32 @@ describe('daily task calendar domain', () => {
     expect(addLocalCalendarDays('2026-03-28', 1)).toBe('2026-03-29');
     expect(addLocalCalendarDays('2026-03-29', 1)).toBe('2026-03-30');
     expect(addLocalCalendarDays('2026-10-25', 1)).toBe('2026-10-26');
+  });
+
+  it('counts whole calendar days across months, years and leap days', () => {
+    expect(calendarDaysBetween('2026-11-14', '2026-11-14')).toBe(0);
+    expect(calendarDaysBetween('2026-11-14', '2026-11-15')).toBe(1);
+    expect(calendarDaysBetween('2026-01-31', '2026-03-01')).toBe(29);
+    expect(calendarDaysBetween('2028-01-31', '2028-03-01')).toBe(30);
+    expect(calendarDaysBetween('2026-12-31', '2027-01-01')).toBe(1);
+    expect(calendarDaysBetween('2026-01-01', '2027-01-01')).toBe(365);
+    expect(calendarDaysBetween('2028-01-01', '2029-01-01')).toBe(366);
+    expect(calendarDaysBetween('2028-02-28', '2028-03-01')).toBe(2);
+    expect(calendarDaysBetween('2100-02-28', '2100-03-01')).toBe(1);
+    expect(calendarDaysBetween('2000-02-28', '2000-03-01')).toBe(2);
+    expect(calendarDaysBetween('2026-03-28', '2026-03-30')).toBe(2);
+  });
+
+  it('counts backwards when the target date is earlier and rejects invalid keys', () => {
+    expect(calendarDaysBetween('2027-01-01', '2026-12-31')).toBe(-1);
+    expect(calendarDaysBetween('2029-01-01', '2028-01-01')).toBe(-366);
+    expect(calendarDaysBetween('2026-11-14', addLocalCalendarDays('2026-11-14', -400))).toBe(-400);
+    expect(() => calendarDaysBetween('2026-02-29', '2026-03-01')).toThrow(
+      'Invalid local calendar date',
+    );
+    expect(() => calendarDaysBetween('2026-03-01', '2026-3-1')).toThrow(
+      'Invalid local calendar date',
+    );
   });
 
   it('matches daily, selected-weekday and specific-date recurrence', () => {
@@ -110,7 +137,7 @@ describe('daily task calendar domain', () => {
     );
   });
 
-  it('orders planned times first, then priority and title without mutating input', () => {
+  it('orders priority first, then planned time and title without mutating input', () => {
     const source: TaskOccurrence[] = [
       {
         task: task({ id: 'later', scheduledTime: null, priority: 'high' }),
@@ -131,8 +158,8 @@ describe('daily task calendar domain', () => {
 
     expect(sortTaskOccurrences(source).map((entry) => entry.task.id)).toEqual([
       'high',
-      'low',
       'later',
+      'low',
     ]);
     expect(source.map((entry) => entry.task.id)).toEqual(['later', 'low', 'high']);
   });

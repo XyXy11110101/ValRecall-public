@@ -8,7 +8,8 @@ internal sealed record LanAddress(IPAddress Address, IPAddress Mask, int Interfa
 
 internal static class LanPolicy
 {
-    internal const int Port = 19284;
+    internal static int Port { get; private set; } = 19284;
+    internal static void SetSelfTestPort(int port) => Port = port is > 1024 and <= 65535 ? port : throw new ArgumentOutOfRangeException(nameof(port));
 
     internal static bool IsPrivateV4(IPAddress address)
     {

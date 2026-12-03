@@ -294,7 +294,7 @@ describe('owner-only features, public edition', () => {
 
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(confirm.mock.calls[0]?.[0]).toBe(
-      '用这份备份替换全部学习和待办数据？如果你在用手机版，请先在手机上完成同步。',
+      '用这份备份替换全部学习和待办数据？备份含生日时，本机生日也会替换。如果你在用手机版，请先在手机上完成同步。',
     );
   });
 });

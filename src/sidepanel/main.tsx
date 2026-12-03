@@ -1,3 +1,5 @@
+import { captureEdition } from '../desktop/capture-edition';
+import { DesktopDeliveryStatus } from './DesktopDeliveryStatus';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -19,6 +21,7 @@ void startTypography().then(() => {
   createRoot(root).render(
     <StrictMode>
       <CompanionWardrobeProvider>
+        {captureEdition() && <DesktopDeliveryStatus />}
         <SidePanelApp />
       </CompanionWardrobeProvider>
     </StrictMode>,

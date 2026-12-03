@@ -1,3 +1,9 @@
+import { TaskOrganizer } from '../shared/TaskOrganizer';
+import {
+  compareTaskOrder,
+  datedOrderGroups,
+  type TaskAdjustment,
+} from '../models/task-organization';
 import { saveTaskDraftWithReward } from './task-save';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -73,6 +79,7 @@ type TaskMotionState = {
 };
 
 export interface TaskDashboardRepository {
+  organizeTask?(change: TaskAdjustment): Promise<void>;
   listTasks(): Promise<DailyTask[]>;
   listTaskCompletions(): Promise<TaskCompletion[]>;
   listItems(options?: ListItemsOptions): Promise<LearningItem[]>;
@@ -309,7 +316,7 @@ export function TasksView({
   const itemById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
   const taskById = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
   const visibleToday = summary.occurrences.filter((occurrence) => matchesFilters(occurrence.task));
-  const visibleTasks = tasks.filter(matchesFilters);
+  const visibleTasks = tasks.filter(matchesFilters).sort(compareTaskOrder);
   const upcoming = useMemo(() => {
     const firstFutureDate = addLocalCalendarDays(today, 1);
     return visibleTasks
@@ -318,7 +325,7 @@ export function TasksView({
       .filter((entry): entry is { task: DailyTask; date: string } => entry.date !== null)
       .sort(
         (left, right) =>
-          left.date.localeCompare(right.date) || compareTaskTimeAndTitle(left.task, right.task),
+          left.date.localeCompare(right.date) || compareTaskOrder(left.task, right.task),
       );
   }, [today, visibleTasks]);
   // The bubble names the reviews that are still due, never a review it has not counted.
@@ -645,6 +652,31 @@ export function TasksView({
             </button>
           ))}
         </div>
+        {taskRepository.organizeTask && (
+          <TaskOrganizer
+            groups={datedOrderGroups([
+              ...visibleToday
+                .filter((row) => !row.completion)
+                .map((row) => ({ task: row.task, date: row.localDate })),
+              ...upcoming.filter((row) => !visibleToday.some((t) => t.task.id === row.task.id)),
+              ...visibleTasks
+                .filter(
+                  (task) =>
+                    !task.archived &&
+                    task.recurrence === 'specific_date' &&
+                    task.scheduledDate &&
+                    task.scheduledDate < today &&
+                    !completions.some((c) => c.taskId === task.id),
+                )
+                .map((task) => ({ task, date: task.scheduledDate! })),
+            ])}
+            save={async (change) => {
+              await taskRepository.organizeTask!(change);
+              onChanged();
+              await load();
+            }}
+          />
+        )}
         <div className="task-filters">
           <label className="field">
             <span>类型</span>
@@ -1133,13 +1165,6 @@ function formatDateTime(date: Date): string {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(date);
-}
-
-function compareTaskTimeAndTitle(left: DailyTask, right: DailyTask): number {
-  return (
-    (left.scheduledTime ?? '99:99').localeCompare(right.scheduledTime ?? '99:99') ||
-    left.title.localeCompare(right.title)
-  );
 }
 
 function emptySummary(localDate: string): TaskDaySummary {

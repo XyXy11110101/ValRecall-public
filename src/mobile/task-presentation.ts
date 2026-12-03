@@ -3,7 +3,8 @@ import {
   mobileVisibleTasks,
   type MobileState,
 } from '../database/mobile-repository';
-import { isTaskScheduledOnDate, sortTaskOccurrences, type DailyTask } from '../models/daily-task';
+import { isTaskScheduledOnDate, type DailyTask } from '../models/daily-task';
+import { compareTaskOrder } from '../models/task-organization';
 import { TASK_CREATION_REWARD, TASK_REWARD } from '../shared/allowance';
 import type { MobileAppliedReceipt } from './sync-client';
 
@@ -67,19 +68,11 @@ export function groupMobileTasks(state: MobileState, today: string) {
   }
   // Today's tasks come first; overdue ones follow, oldest first (as on the desktop Home).
   const overdue = (row: MobileTaskRow) => (row.date < today ? 1 : 0);
-  const sort = (rows: MobileTaskRow[]) => {
-    const indexes = new Map(
-      sortTaskOccurrences(
-        rows.map((row) => ({ task: row.task, localDate: row.date, completion: null })),
-      ).map((row, index) => [row.task.id, index]),
-    );
-    return rows.sort(
+  const sort = (rows: MobileTaskRow[]) =>
+    rows.sort(
       (a, b) =>
-        overdue(a) - overdue(b) ||
-        a.date.localeCompare(b.date) ||
-        indexes.get(a.task.id)! - indexes.get(b.task.id)!,
+        overdue(a) - overdue(b) || a.date.localeCompare(b.date) || compareTaskOrder(a.task, b.task),
     );
-  };
   const completed: MobileTaskRow[] = projection.completions
     .flatMap((row) => {
       const task = byId.get(row.taskId);
@@ -116,6 +109,7 @@ export function groupMobileTasks(state: MobileState, today: string) {
  * snapshot (its reply was lost) is already in the confirmed balance, so it adds nothing.
  */
 export function pendingEstimate(state: MobileState): number {
+  if (!state.outbox.length) return 0;
   const projection = mobileTaskProjection(state);
   const pendingIds = new Set(
     projection.completions.filter((row) => row.pending).map((row) => row.id),
@@ -123,6 +117,7 @@ export function pendingEstimate(state: MobileState): number {
   let total = 0;
   const seen = new Set<string>();
   const created = new Set<string>();
+  let visibleTasks: Map<string, DailyTask> | undefined;
   for (const row of state.outbox) {
     if (row.operation.kind === 'create-task') {
       const taskId = row.operation.task.id;
@@ -146,7 +141,8 @@ export function pendingEstimate(state: MobileState): number {
       continue;
     const op = row.operation;
     const date = op.occurrenceDate ?? op.date;
-    const task = mobileVisibleTasks(state).find(({ task }) => task.id === op.taskId)?.task;
+    visibleTasks ??= new Map(mobileVisibleTasks(state).map(({ task }) => [task.id, task]));
+    const task = visibleTasks.get(op.taskId);
     const id = JSON.stringify([op.taskId, task?.recurrence === 'specific_date' ? 'once' : date]);
     if (seen.has(id)) continue;
     seen.add(id);

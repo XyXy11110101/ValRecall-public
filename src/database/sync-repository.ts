@@ -1,3 +1,5 @@
+import { PERSONAL_COMPANION_KEY, readCompanion } from '../companion/personal';
+import { writeTaskAdjustment } from './task-organization';
 import {
   isTaskScheduledOnDate,
   isLocalDateKey,
@@ -69,6 +71,7 @@ export interface AtomicTaskChange {
   warning: string | null;
 }
 export const SYNC_TRANSACTION_STORES = [
+  STORE_NAMES.meta,
   STORE_NAMES.dailyTasks,
   STORE_NAMES.taskCompletions,
   STORE_NAMES.wallet,
@@ -201,6 +204,10 @@ export class SyncRepository {
     const done = transactionComplete(tx);
     try {
       const revision = await contentRevision(tx);
+      const profileRow = await requestResult<{ value: unknown } | undefined>(
+        tx.objectStore(STORE_NAMES.meta).get(PERSONAL_COMPANION_KEY),
+      );
+      const personalCompanion = readCompanion(profileRow?.value);
       const [tasks, completions, revisions, occurrences, wallet, epoch, sequenceRow, taskSkips] =
         await Promise.all([
           requestResult(tx.objectStore(STORE_NAMES.dailyTasks).getAll()) as Promise<unknown[]>,
@@ -259,6 +266,7 @@ export class SyncRepository {
       try {
         return readSyncSnapshot({
           version: 2,
+          ...(personalCompanion ? { personalCompanion } : {}),
           contentRevision: revision,
           sequence,
           epoch: epoch.value,
@@ -385,7 +393,15 @@ export class SyncRepository {
           : receipt(operation.id, 'conflict', 0, '相同操作标识对应不同内容或设备。');
       }
       let result: SyncReceipt;
-      if (operation.kind === 'spend-allowance') {
+      if (operation.kind === 'organize-task') {
+        const ok = await writeTaskAdjustment(tx, operation, this.clock().toISOString());
+        result = receipt(
+          operation.id,
+          ok ? 'applied' : 'conflict',
+          0,
+          ok ? '待办已整理。' : '待办已变化，请刷新。',
+        );
+      } else if (operation.kind === 'spend-allowance') {
         const spent = spendAllowance(await walletInTransaction(tx), operation.amount, {
           note: operation.note,
           at: operation.at,
@@ -464,7 +480,10 @@ export class SyncRepository {
   private async applyTaskOperation(
     tx: IDBTransaction,
     task: DailyTask,
-    operation: Exclude<SyncOperation, { kind: 'create-task' | 'spend-allowance' }>,
+    operation: Exclude<
+      SyncOperation,
+      { kind: 'create-task' | 'spend-allowance' | 'organize-task' }
+    >,
     desktopUnrewardedDate = false,
   ): Promise<SyncReceipt> {
     const date = operation.occurrenceDate ?? operation.date;

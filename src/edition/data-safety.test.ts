@@ -166,8 +166,10 @@ describe('deleteAllCopy', () => {
       expect(text).not.toMatch(/全部学习|全部数据|全部本地|—/u);
     }
     expect(copy.done).toBe(
-      '回忆题、截图、草稿、分类、待办和笔记已删除。有些记录还留在这个浏览器里。',
+      '回忆题、截图、草稿、分类、待办、笔记和生日已删除。有些记录还留在这个浏览器里。',
     );
+    expect(copy.panel).toContain('会永久删除回忆题、截图、草稿、分类、待办、笔记和生日。');
+    expect(copy.confirm).toContain('删除回忆题、截图、草稿、分类、待办、笔记和生日？');
   });
 
   it('only names money with rewards on', () => {

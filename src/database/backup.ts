@@ -1,3 +1,4 @@
+import { BIRTHDAY_BACKUP_SCHEMA_VERSION, isEmptyBirthdaySettings } from './birthdays';
 import { DatabaseError } from './errors';
 import { migratePersistedItem } from './mappers';
 import { EXPORT_SCHEMA_VERSION, type PersistedLearningItem } from './types';
@@ -84,7 +85,7 @@ export function importNullableString(value: unknown, label: string): string | nu
 
 interface ImportEnvelope {
   application: 'ValRecall';
-  schemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | typeof EXPORT_SCHEMA_VERSION;
+  schemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | typeof EXPORT_SCHEMA_VERSION;
   exportedAt: string;
   items: unknown[];
   reviews: unknown[];
@@ -98,6 +99,10 @@ interface ImportEnvelope {
   intakeReceipts: unknown[];
   wallet: unknown;
   sync: unknown;
+  /** Empty before version 12. */
+  birthdays: unknown[];
+  /** Read only from version 12. */
+  birthdaySettings: unknown;
 }
 
 export function validateExport(value: unknown): ImportEnvelope {
@@ -116,6 +121,7 @@ export function validateExport(value: unknown): ImportEnvelope {
     candidate.schemaVersion !== 8 &&
     candidate.schemaVersion !== 9 &&
     candidate.schemaVersion !== 10 &&
+    candidate.schemaVersion !== 11 &&
     candidate.schemaVersion !== EXPORT_SCHEMA_VERSION
   ) {
     throw new DatabaseError(
@@ -135,6 +141,18 @@ export function validateExport(value: unknown): ImportEnvelope {
     candidate.taskSkips.length > 0
   )
     throw new DatabaseError('INVALID_DATA', '跳过记录需要版本 10 备份。');
+  if (
+    (candidate.schemaVersion >= BIRTHDAY_BACKUP_SCHEMA_VERSION &&
+      !Array.isArray(candidate.birthdays)) ||
+    (candidate.birthdays !== undefined && !Array.isArray(candidate.birthdays))
+  )
+    throw new DatabaseError('INVALID_DATA', '备份缺少有效的生日记录。');
+  if (
+    candidate.schemaVersion < BIRTHDAY_BACKUP_SCHEMA_VERSION &&
+    ((Array.isArray(candidate.birthdays) && candidate.birthdays.length > 0) ||
+      !isEmptyBirthdaySettings(candidate.birthdaySettings))
+  )
+    throw new DatabaseError('INVALID_DATA', '生日记录需要版本 12 备份。');
   if (coreArrays.some((entry) => !Array.isArray(entry))) {
     throw new DatabaseError('INVALID_DATA', 'The ValRecall export is incomplete.');
   }
@@ -185,6 +203,8 @@ export function validateExport(value: unknown): ImportEnvelope {
     intakeReceipts: (candidate.intakeReceipts as unknown[] | undefined) ?? [],
     wallet: candidate.wallet,
     sync: candidate.sync,
+    birthdays: (candidate.birthdays as unknown[] | undefined) ?? [],
+    birthdaySettings: candidate.birthdaySettings,
   };
 }
 

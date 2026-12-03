@@ -2,10 +2,32 @@ import { useEffect, useRef, useState } from 'react';
 import type { MobileState } from '../database/mobile-repository';
 import { dateInTimeZone } from '../sync/protocol';
 import type { nativeRequest } from './bridge';
-import { isSubpage, type useMobileNavigation } from './navigation';
+import {
+  birthdayRowId,
+  isSubpage,
+  MOBILE_BIRTHDAY_SETTINGS_ID,
+  type useMobileNavigation,
+} from './navigation';
 import { groupMobileTasks } from './task-presentation';
 import { buildWidgetProjection, unavailableWidgetProjection } from './widget-projection';
-import { readWidgetNavigation, WidgetPublisher, type WidgetNavigation } from './widget-bridge';
+import {
+  readWidgetNavigation,
+  WidgetPublisher,
+  type WidgetNavigation,
+  type WidgetTarget,
+} from './widget-bridge';
+
+/** What a tapped birthday notification needs to know about the phone's birthdays. */
+export interface BirthdayTargetContext {
+  /** False until the birthday rows have loaded or failed to. */
+  ready: boolean;
+  /**
+   * Where the target opens: the list, the Settings module (switch off, or the rows did not
+   * load), or pairing before the phone accepted a computer.
+   */
+  opens: 'list' | 'settings' | 'pairing';
+  has: (id: string) => boolean;
+}
 
 interface Options {
   state: MobileState | null;
@@ -17,15 +39,17 @@ interface Options {
   navigation: ReturnType<typeof useMobileNavigation>;
   prepareAdd: () => Promise<void>;
   notice: (text: string) => void;
+  /** Null when this app has no birthday pages; birthday targets are then dropped. */
+  birthdays: BirthdayTargetContext | null;
 }
 
 export function useMobileWidget(options: Options) {
   const latest = useRef(options);
   latest.current = options;
-  const { state, now, loadError, epochChanging, native, navigation, busy } = options;
+  const { state, now, loadError, epochChanging, native, navigation, busy, birthdays } = options;
   const day = state?.snapshot ? dateInTimeZone(now, state.snapshot.timeZone) : null;
   const publisher = useRef<WidgetPublisher | null>(null);
-  const [target, setTarget] = useState<WidgetNavigation | null>(null);
+  const [target, setTarget] = useState<WidgetTarget | null>(null);
   const [inputReadyFor, setInputReadyFor] = useState<string | null>(null);
   const [futureTarget, setFutureTarget] = useState<WidgetNavigation | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
@@ -138,6 +162,40 @@ export function useMobileWidget(options: Options) {
     const { page } = current.navigation;
     const canEdit =
       current.state?.snapshot?.version === 2 && !current.loadError && !current.epochChanging;
+    // Birthdays live on the phone, so they are routed before the task checks below.
+    if (target.kind === 'birthday') {
+      const context = current.birthdays;
+      if (!context) {
+        setTarget(null);
+        return;
+      }
+      if (!context.ready) return;
+      if (context.opens !== 'list') {
+        current.navigation.go(
+          'settings',
+          context.opens === 'pairing' ? 'mobile-connection-heading' : MOBILE_BIRTHDAY_SETTINGS_ID,
+          'system',
+        );
+        setTarget(null);
+        return;
+      }
+      if (page !== 'birthdays') {
+        // From the form one step down; from anywhere else through the tasks page.
+        current.navigation.go(
+          page === 'tasks' || page === 'birthday-edit' ? 'birthdays' : 'tasks',
+          undefined,
+          'system',
+        );
+        return;
+      }
+      if (target.birthdayId !== null) {
+        if (context.has(target.birthdayId))
+          current.navigation.go('birthdays', birthdayRowId(target.birthdayId), 'system');
+        else current.notice('这个生日已变化。');
+      }
+      setTarget(null);
+      return;
+    }
     if (target.kind === 'add-task') {
       if (preparing.current === target.id && page !== 'add-task') {
         setTarget(null);
@@ -210,7 +268,17 @@ export function useMobileWidget(options: Options) {
       }
     }
     setTarget(null);
-  }, [target, busy, state, loadError, epochChanging, navigation.page, native, addAttempt]);
+  }, [
+    target,
+    busy,
+    state,
+    loadError,
+    epochChanging,
+    navigation.page,
+    native,
+    addAttempt,
+    birthdays,
+  ]);
 
   // Wait for restored input to render before placing the caret and requesting the IME.
   useEffect(() => {

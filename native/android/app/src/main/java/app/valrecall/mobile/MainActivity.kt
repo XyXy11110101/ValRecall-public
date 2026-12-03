@@ -2,12 +2,16 @@ package app.valrecall.mobile
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import android.view.WindowInsets
 import android.webkit.CookieManager
@@ -30,6 +34,7 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.time.ZonedDateTime
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -44,9 +49,14 @@ class MainActivity : ComponentActivity() {
     private val widgetSession = UUID.randomUUID().toString()
     private lateinit var widgets: WidgetStore
     private val widgetNavigation = WidgetNavigation()
+    private val birthdayExecutor = ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(8))
+    private val birthdaySession = UUID.randomUUID().toString()
+    private lateinit var birthdays: BirthdayStore
+    private lateinit var notifier: BirthdayNotifier
     private var keyboardPending = false
     private var pendingPermission: NativeRequest? = null
     private var pendingScan: NativeRequest? = null
+    private var pendingNotifications: NativeRequest? = null
     private val activeRequests = mutableSetOf<String>()
     private var networkRegistered = false
     private val localNetworkPermission = "android.permission.ACCESS_LOCAL_NETWORK"
@@ -65,6 +75,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** API 33+ only, and only while the dialog can still appear. */
+    private val notificationLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val request = pendingNotifications
+        pendingNotifications = null
+        // A dialog closed with Back is not an answer: nothing is remembered and it can appear again.
+        val rationale = Build.VERSION.SDK_INT >= 33 && shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+        if (BirthdayNotificationPolicy.dialogAnswered(granted, rationale)) {
+            try { birthdays.rememberNotificationsAsked() } catch (_: Exception) { /* the next status may offer the dialog again */ }
+        }
+        if (granted) runBirthdays { scheduler().evaluateAndSchedule(BirthdayTrigger.PERMISSION_GRANT) }
+        if (request != null) replyNotificationStatus(request.id)
+    }
+
+    /** App info, where the person can allow notifications or turn off pausing the app when unused. */
+    private val settingsLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { _ ->
+        // The page reads the status again when it comes back to the foreground.
+    }
+
     private val scanner = registerForActivityResult(ScanContract()) { result ->
         val request = pendingScan
         pendingScan = null
@@ -79,6 +107,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         widgets = WidgetStore(this)
         widgets.begin(widgetSession)
+        birthdays = BirthdayStore(this)
+        birthdays.begin(birthdaySession)
+        notifier = BirthdayNotifier(this)
+        runBirthdays { scheduler().evaluateAndSchedule(BirthdayTrigger.APP_START) }
         if (savedInstanceState != null) {
             savedInstanceState.getString("widgetNavigation")?.let {
                 try { widgetNavigation.restore(it) } catch (_: Exception) { /* ignore a stale destination */ }
@@ -202,7 +234,110 @@ class MainActivity : ComponentActivity() {
                 if (!networkAllowed()) finishError(request.id, "PERMISSION_DENIED", "本地网络权限未开启，请在系统设置中允许 ValRecall 访问本地网络。")
                 else submit(request.id) { client.sync(request.payload) }
             }
+            "birthdays.publish" -> publishBirthdays(request)
+            "notifications.status" -> replyNotificationStatus(request.id)
+            "notifications.request" -> requestNotifications(request)
+            "notifications.test" -> sendTestNotification(request)
+            "notifications.settings" -> openAppSettings(request)
+            "clipboard.write" -> try {
+                getSystemService(ClipboardManager::class.java)
+                    .setPrimaryClip(ClipData.newPlainText("ValRecall", request.payload.getString("text")))
+                replyOk(request.id, JSONObject())
+            } catch (_: Exception) {
+                finishError(request.id, "CLIPBOARD_UNAVAILABLE", "没复制上，请重试。")
+            }
         }
+    }
+
+    private fun scheduler() = BirthdayPlatform.scheduler(applicationContext)
+
+    /** One birthday job at a time, off the main thread; app start, publish, test and a grant. */
+    private fun runBirthdays(work: () -> Unit): Boolean = try {
+        birthdayExecutor.execute {
+            try { work() } catch (_: Exception) { /* the scheduler sets its own wakes */ }
+        }
+        true
+    } catch (_: java.util.concurrent.RejectedExecutionException) {
+        false
+    }
+
+    /** The publish reply comes after the new rules were evaluated and the alarms were set. */
+    private fun publishBirthdays(request: NativeRequest) {
+        val queued = runBirthdays {
+            val result = try {
+                birthdays.publish(birthdaySession, request.payload)
+            } catch (_: Exception) {
+                finishError(request.id, "BIRTHDAYS_UNAVAILABLE", "生日提醒没保存。")
+                return@runBirthdays
+            }
+            if (result.stored) {
+                try { BirthdayComponents(applicationContext).setReceiverEnabled(BirthdaySchedule.active(result.rules)) } catch (_: Exception) { /* the scheduler sets it again */ }
+                try { scheduler().evaluateAndSchedule(BirthdayTrigger.PUBLISH) } catch (_: Exception) { /* stored all the same */ }
+            }
+            replyOk(request.id, result.json())
+        }
+        if (!queued) finishError(request.id, "BUSY", "生日提醒正在更新。")
+    }
+
+    private fun notificationFacts(): BirthdayNotificationFacts {
+        val rationale = Build.VERSION.SDK_INT >= 33 && shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+        return notifier.facts(birthdays.notificationsAsked(), rationale)
+    }
+
+    private fun replyNotificationStatus(id: String) {
+        val status = try { BirthdayNotificationPolicy.status(notificationFacts()) } catch (_: Exception) {
+            finishError(id, "NATIVE_ERROR", "通知状态读取失败。")
+            return
+        }
+        replyOk(id, status)
+    }
+
+    /** Shows the system dialog when it can appear, otherwise answers with the status at once. */
+    private fun requestNotifications(request: NativeRequest) {
+        if (pendingNotifications != null) { finishError(request.id, "BUSY", "通知权限正在请求中。"); return }
+        val dialog = try { BirthdayNotificationPolicy.dialogCanAppear(notificationFacts()) } catch (_: Exception) { false }
+        if (dialog && Build.VERSION.SDK_INT >= 33) {
+            pendingNotifications = request
+            try {
+                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                return
+            } catch (_: Exception) {
+                pendingNotifications = null
+            }
+        }
+        replyNotificationStatus(request.id)
+    }
+
+    private fun sendTestNotification(request: NativeRequest) {
+        val queued = runBirthdays {
+            try {
+                val message = when (val stored = birthdays.readRules()) {
+                    is StoredRules.Found -> BirthdaySchedule.testMessage(stored.rules, BirthdaySchedule.moment(ZonedDateTime.now()).date)
+                    StoredRules.Missing -> BirthdaySchedule.NO_BIRTHDAYS_MESSAGE
+                    StoredRules.Unreadable -> throw IllegalStateException("生日提醒读取失败。")
+                }
+                if (notifier.postTest(message)) replyOk(request.id, JSONObject())
+                else finishError(request.id, "NOTIFICATIONS_OFF", "通知没开。")
+            } catch (_: Exception) {
+                finishError(request.id, "NATIVE_ERROR", "测试通知没发出。")
+            }
+        }
+        if (!queued) finishError(request.id, "BUSY", "正在处理请求，请稍后重试。")
+    }
+
+    /** Answers as soon as App info was started; the page reads the status again on its return. */
+    private fun openAppSettings(request: NativeRequest) {
+        try {
+            settingsLauncher.launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        } catch (_: Exception) {
+            finishError(request.id, "SETTINGS_UNAVAILABLE", "打不开系统设置。")
+            return
+        }
+        replyOk(request.id, JSONObject())
+    }
+
+    private fun replyOk(id: String, payload: JSONObject) {
+        reply(JSONObject().put("id", id).put("ok", true).put("payload", payload))
     }
 
     private fun networkAllowed(): Boolean = Build.VERSION.SDK_INT < 37 || checkSelfPermission(localNetworkPermission) == PackageManager.PERMISSION_GRANTED
@@ -302,6 +437,8 @@ class MainActivity : ComponentActivity() {
         executor.shutdownNow()
         widgets.end(widgetSession)
         widgetExecutor.shutdownNow()
+        birthdays.end(birthdaySession)
+        birthdayExecutor.shutdownNow()
         if (::webView.isInitialized) { webView.stopLoading(); webView.destroy() }
         super.onDestroy()
     }

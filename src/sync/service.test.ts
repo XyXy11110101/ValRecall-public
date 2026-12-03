@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { DatabaseError } from '../database/errors';
+import type { BirthdayRecord } from '../models/birthday';
+import { DEFAULT_BIRTHDAY_SETTINGS } from '../models/birthday-replica';
 import { DEFAULT_ALLOWANCE } from '../shared/allowance';
 import { NATIVE_SYNC_MAX_BYTES } from './native-bridge';
 import type {
@@ -9,7 +12,7 @@ import type {
   SyncSnapshot,
 } from './contracts';
 import { readSyncSnapshot } from './contracts';
-import { SYNC_MAX_SNAPSHOT_CHARACTERS, SYNC_PAGE_CHARACTERS } from './protocol';
+import { SYNC_MAX_SNAPSHOT_CHARACTERS, SYNC_PAGE_CHARACTERS, SyncEpochError } from './protocol';
 import { DesktopSyncService, type DesktopSyncPort } from './service';
 
 const DEVICE = 'phone-device-one';
@@ -399,6 +402,15 @@ describe('immutable paginated desktop snapshots', () => {
     expect(JSON.stringify(data)).toHaveLength(SYNC_MAX_SNAPSHOT_CHARACTERS);
     const { service, port } = fixture(data);
     expect(await service.handle(DEVICE, pull())).toMatchObject({ type: 'page' });
+    data.personalCompanion = {
+      version: 1,
+      enabled: true,
+      name: '示例',
+      lines: { idle: '', focus: '', done: '' },
+      images: { idle: '', focus: '', done: '' },
+    };
+    expect(await service.handle(DEVICE, pull())).toMatchObject({ type: 'page' });
+    expect(data.personalCompanion.name).toBe('示例');
     data.tasks[0]!.task.notes += 'x';
     expect(await service.handle(DEVICE, pull())).toMatchObject({ code: 'TOO_LARGE' });
     expect(port.applyOperations).not.toHaveBeenCalled();
@@ -410,5 +422,221 @@ describe('immutable paginated desktop snapshots', () => {
     expect(await service.handle(DEVICE, pull())).toMatchObject({ code: 'UNAVAILABLE' });
     port.getSnapshot.mockRejectedValueOnce(new Error('synthetic unavailable'));
     expect(await service.handle(DEVICE, pull())).toMatchObject({ code: 'UNAVAILABLE' });
+  });
+});
+
+describe('birthdays through the desktop sync gateway', () => {
+  const record: BirthdayRecord = {
+    id: 'birthday-one',
+    schemaVersion: 1,
+    deleted: false,
+    createdAt: AT,
+    updatedAt: AT,
+    name: '妈妈',
+    month: 3,
+    day: 5,
+    birthYear: null,
+    wish: '',
+    note: null,
+    wishReminder: false,
+  };
+  const replica = {
+    version: 1 as const,
+    entries: [
+      record,
+      { id: 'birthday-two', schemaVersion: 1 as const, deleted: true as const, updatedAt: AT },
+    ],
+    settings: structuredClone(DEFAULT_BIRTHDAY_SETTINGS),
+  };
+
+  function birthdayFixture(value = snapshot(), methods: 'both' | 'merge' | 'replica' = 'both') {
+    const base = fixture(value);
+    const merge = vi
+      .fn<NonNullable<DesktopSyncPort['mergeBirthdays']>>()
+      .mockResolvedValue({ merged: 1, rejectedIds: [], tombstones: [], changed: true });
+    const read = vi
+      .fn<NonNullable<DesktopSyncPort['getBirthdayReplica']>>()
+      .mockResolvedValue(replica);
+    const port: DesktopSyncPort = {
+      ...base.port,
+      ...(methods !== 'replica' ? { mergeBirthdays: merge } : {}),
+      ...(methods !== 'merge' ? { getBirthdayReplica: read } : {}),
+    };
+    const changed = vi.fn();
+    let serial = 0;
+    const service = new DesktopSyncService(
+      port,
+      () => Date.parse('2026-10-13T15:00:00.000Z'),
+      () => 'Europe/London',
+      () => `00000000-0000-4000-8000-${String(++serial).padStart(12, '0')}`,
+      changed,
+    );
+    return { ...base, port: base.port, merge, read, service, changed };
+  }
+
+  /**
+   * Compares the first page and the final page, where the replica sits, with `expected`, without
+   * downloading every page of an 8,000,000-character snapshot. The final page also fixes the length.
+   */
+  async function expectSnapshotText(service: DesktopSyncService, first: Page, expected: string) {
+    expect(first.chunk).toBe(expected.slice(0, SYNC_PAGE_CHARACTERS));
+    const cursor = Math.floor((expected.length - 1) / SYNC_PAGE_CHARACTERS) * SYNC_PAGE_CHARACTERS;
+    expect(await service.handle(DEVICE, pull(first.token, cursor))).toMatchObject({
+      type: 'page',
+      chunk: expected.slice(cursor),
+      nextCursor: null,
+    });
+  }
+
+  function birthdays(entries: unknown[], epoch = EPOCH) {
+    return {
+      version: 2,
+      type: 'birthdays',
+      epoch,
+      replica: { version: 1, entries, settings: null },
+    };
+  }
+
+  it('offers the capability only when the port has both birthday methods', async () => {
+    const capabilities = { version: 2, type: 'capabilities', epoch: EPOCH };
+    expect(await fixture().service.handle(DEVICE, capabilities)).not.toHaveProperty('birthdays');
+    for (const methods of ['merge', 'replica'] as const) {
+      expect(
+        await birthdayFixture(snapshot(), methods).service.handle(DEVICE, capabilities),
+      ).not.toHaveProperty('birthdays');
+    }
+    expect(await birthdayFixture().service.handle(DEVICE, capabilities)).toMatchObject({
+      type: 'capabilities',
+      birthdays: 1,
+    });
+  });
+
+  it('merges a birthdays request and lists invalid and refused ids once each', async () => {
+    const { service, merge, changed } = birthdayFixture();
+    const tombstone = {
+      id: 'birthday-gone',
+      schemaVersion: 1 as const,
+      deleted: true as const,
+      updatedAt: '2026-10-13T14:00:00.000Z',
+    };
+    merge.mockResolvedValueOnce({
+      merged: 1,
+      rejectedIds: ['birthday-z'],
+      tombstones: [tombstone],
+      changed: true,
+    });
+    const response = await service.handle(
+      DEVICE,
+      birthdays([record, { ...record, id: 'birthday-bad', name: '' }]),
+    );
+    expect(response).toEqual({
+      version: 2,
+      type: 'birthdays',
+      epoch: EPOCH,
+      merged: 1,
+      skipped: ['birthday-bad', 'birthday-z'],
+      tombstones: [tombstone],
+    });
+    expect(merge).toHaveBeenCalledExactlyOnceWith(EPOCH, [record], null);
+    expect(changed).toHaveBeenCalledOnce();
+    merge.mockResolvedValueOnce({ merged: 1, rejectedIds: [], tombstones: [], changed: false });
+    await service.handle(DEVICE, birthdays([record]));
+    expect(changed).toHaveBeenCalledOnce();
+  });
+
+  it('returns the usual epoch error before and inside the merge', async () => {
+    const { service, merge, port } = birthdayFixture();
+    expect(await service.handle(DEVICE, birthdays([record], 'old-epoch'))).toMatchObject({
+      type: 'error',
+      code: 'EPOCH_CHANGED',
+    });
+    expect(merge).not.toHaveBeenCalled();
+    merge.mockRejectedValueOnce(new SyncEpochError('changed'));
+    expect(await service.handle(DEVICE, birthdays([record]))).toEqual(
+      await service.handle(DEVICE, pull(null, 0, 'old-epoch')),
+    );
+    expect(port.getEpoch).toHaveBeenCalledTimes(3);
+  });
+
+  it('reports a desktop without birthday support as needing an update', async () => {
+    const { service } = fixture();
+    expect(await service.handle(DEVICE, birthdays([record]))).toMatchObject({
+      type: 'error',
+      code: 'INVALID_DATA',
+    });
+  });
+
+  it('appends the replica only to a flagged pull, after reading the task snapshot', async () => {
+    const data = snapshot('x'.repeat(60_000));
+    const { service, read, port } = birthdayFixture(data);
+    const plain = await download(service, page(await service.handle(DEVICE, pull())));
+    expect(read).not.toHaveBeenCalled();
+    const legacy = fixture(data);
+    expect(plain).toBe(
+      await download(legacy.service, page(await legacy.service.handle(DEVICE, pull()))),
+    );
+    expect(plain).toBe(JSON.stringify(data));
+
+    const flagged = { ...pull(), birthdays: 1 };
+    const joined = await download(service, page(await service.handle(DEVICE, flagged)));
+    expect(read).toHaveBeenCalledExactlyOnceWith(EPOCH);
+    expect(port.getSnapshot.mock.invocationCallOrder.at(-1)!).toBeLessThan(
+      read.mock.invocationCallOrder[0]!,
+    );
+    const parsed = JSON.parse(joined) as Record<string, unknown>;
+    expect(parsed.birthdays).toEqual(replica);
+    expect(readSyncSnapshot(parsed)).toEqual(data);
+    expect(joined).toBe(JSON.stringify({ ...data, birthdays: replica }));
+  });
+
+  it('answers a flagged pull with the epoch error when the replica read sees another epoch', async () => {
+    const { service, read } = birthdayFixture();
+    read.mockRejectedValueOnce(new SyncEpochError('changed'));
+    const flagged = { ...pull(), birthdays: 1 };
+    expect(await service.handle(DEVICE, flagged)).toEqual(
+      await service.handle(DEVICE, pull(null, 0, 'old-epoch')),
+    );
+    // Nothing from the refused pull was kept for a later page.
+    expect(
+      await service.handle(DEVICE, pull('00000000-0000-4000-8000-000000000001', 0)),
+    ).toMatchObject({ code: 'SNAPSHOT_EXPIRED' });
+  });
+
+  it('sends the task snapshot alone when the replica read fails', async () => {
+    const data = snapshot();
+    const { service, read } = birthdayFixture(data);
+    read.mockRejectedValueOnce(new DatabaseError('TRANSACTION_FAILED', '生日读取失败。'));
+    const first = page(await service.handle(DEVICE, { ...pull(), birthdays: 1 }));
+    expect(read).toHaveBeenCalledOnce();
+    // The same pull a phone without the flag gets: no block means no birthday change.
+    expect(await download(service, first)).toBe(JSON.stringify(data));
+  });
+
+  it('leaves the replica out when it would push the snapshot past the size limit', async () => {
+    const data = snapshot();
+    const block =
+      JSON.stringify({ ...data, birthdays: replica }).length - JSON.stringify(data).length;
+    data.tasks[0]!.task.notes = 'x'.repeat(
+      SYNC_MAX_SNAPSHOT_CHARACTERS - JSON.stringify(data).length - block + 1,
+    );
+    expect(JSON.stringify(data).length).toBeLessThan(SYNC_MAX_SNAPSHOT_CHARACTERS);
+    const { service, read } = birthdayFixture(data);
+    const first = page(await service.handle(DEVICE, { ...pull(), birthdays: 1 }));
+    expect(read).toHaveBeenCalledOnce();
+    await expectSnapshotText(service, first, JSON.stringify(data));
+  });
+
+  it('includes the replica when it fits exactly', async () => {
+    const data = snapshot();
+    const block =
+      JSON.stringify({ ...data, birthdays: replica }).length - JSON.stringify(data).length;
+    data.tasks[0]!.task.notes = 'x'.repeat(
+      SYNC_MAX_SNAPSHOT_CHARACTERS - JSON.stringify(data).length - block,
+    );
+    const { service } = birthdayFixture(data);
+    const first = page(await service.handle(DEVICE, { ...pull(), birthdays: 1 }));
+    const expected = JSON.stringify({ ...data, birthdays: replica });
+    expect(expected).toHaveLength(SYNC_MAX_SNAPSHOT_CHARACTERS);
+    await expectSnapshotText(service, first, expected);
   });
 });

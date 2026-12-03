@@ -43,7 +43,7 @@ describe('mobile drafts stay local until explicit submission', () => {
     tx.objectStore('state').put({ id: 'current', epoch: 'epoch', snapshot, nextSequence: 1 });
     await done;
     old.close();
-    expect((await repository.open()).version).toBe(3);
+    expect((await repository.open()).version).toBe(4);
     const draft = await drafts.save(
       {
         id: 'input',

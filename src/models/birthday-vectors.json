@@ -1,0 +1,4556 @@
+{
+  "version": 1,
+  "about": "Shared birthday reminder vectors. The TypeScript rules replay every list. The phone's native mirror replays every list except sanitizeBudget, whose sizes are the UTF-8 bytes of the request the TypeScript side sends: compact JSON.stringify output with standard escaping, the keys in the order version, enabled, dailyTime, dayBefore, weekBefore, wishLeadMinutes, birthdays, and the row keys in the order id, name, month, day, wishReminder. Evaluate and wish cases run their steps in order: each step passes the state returned by the previous step, a step that carries rules replaces the rules for that step and the ones after it, and a step without housekeeping runs with housekeeping false. A wakes case without canNotify treats both channels as available. Minutes are minutes of the local day, 0 through 1439. Orders are part of the expected results, and every string order compares UTF-16 code units: state.wishes is sorted by occurrence date, then by key; milestone birthdayIds and wish notices are sorted by days until the birthday, then name, then id; milestones is a map whose order does not matter. Sanitized rows keep their input order, and dropped lists the ids of rejected rows in input order, then the rows left out for the byte budget in drop order, each id once and never one that is published. A sanitize case with repeatRow appends count rows to rules.birthdays before it runs: the id is idPrefix plus the zero-based index padded with zeros to idDigits, followed by the fields of row; its expected rules hold the first keptRepeatedRows of those rows.",
+  "occurrence": [
+    {
+      "case": "February 29 falls on February 28 in a common year",
+      "month": 2,
+      "day": 29,
+      "today": "2027-02-01",
+      "expected": {
+        "date": "2027-02-28",
+        "daysUntil": 27
+      }
+    },
+    {
+      "case": "February 29 on its common-year day",
+      "month": 2,
+      "day": 29,
+      "today": "2027-02-28",
+      "expected": {
+        "date": "2027-02-28",
+        "daysUntil": 0
+      }
+    },
+    {
+      "case": "February 29 after the common-year day moves to the leap year",
+      "month": 2,
+      "day": 29,
+      "today": "2027-03-01",
+      "expected": {
+        "date": "2028-02-29",
+        "daysUntil": 365
+      }
+    },
+    {
+      "case": "February 29 in a leap year",
+      "month": 2,
+      "day": 29,
+      "today": "2028-02-28",
+      "expected": {
+        "date": "2028-02-29",
+        "daysUntil": 1
+      }
+    },
+    {
+      "case": "February 29 on the day in a leap year",
+      "month": 2,
+      "day": 29,
+      "today": "2028-02-29",
+      "expected": {
+        "date": "2028-02-29",
+        "daysUntil": 0
+      }
+    },
+    {
+      "case": "February 29 in a century year that is not a leap year",
+      "month": 2,
+      "day": 29,
+      "today": "2100-01-01",
+      "expected": {
+        "date": "2100-02-28",
+        "daysUntil": 58
+      }
+    },
+    {
+      "case": "January 1 seen from December 31",
+      "month": 1,
+      "day": 1,
+      "today": "2026-12-31",
+      "expected": {
+        "date": "2027-01-01",
+        "daysUntil": 1
+      }
+    },
+    {
+      "case": "December 31 on the day",
+      "month": 12,
+      "day": 31,
+      "today": "2026-12-31",
+      "expected": {
+        "date": "2026-12-31",
+        "daysUntil": 0
+      }
+    },
+    {
+      "case": "December 31 seen from January 1",
+      "month": 12,
+      "day": 31,
+      "today": "2027-01-01",
+      "expected": {
+        "date": "2027-12-31",
+        "daysUntil": 364
+      }
+    },
+    {
+      "case": "a birthday that passed yesterday",
+      "month": 11,
+      "day": 14,
+      "today": "2026-11-15",
+      "expected": {
+        "date": "2027-11-14",
+        "daysUntil": 364
+      }
+    },
+    {
+      "case": "a birthday across the new year",
+      "month": 3,
+      "day": 5,
+      "today": "2026-11-14",
+      "expected": {
+        "date": "2027-03-05",
+        "daysUntil": 111
+      }
+    }
+  ],
+  "evaluate": [
+    {
+      "case": "milestones 7, 1 and 0 days before, then markers kept two days",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 21,
+            "wishReminder": false
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": null,
+        "milestones": {},
+        "wishes": []
+      },
+      "steps": [
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 540,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": {
+              "title": "ValRecall 生日",
+              "message": "7 天后是妈妈的生日。",
+              "birthdayIds": ["birthday-one"]
+            },
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-14",
+              "milestones": {
+                "birthday-one|2026-11-21": 7
+              },
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-15",
+          "minuteOfDay": 540,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-15",
+              "milestones": {
+                "birthday-one|2026-11-21": 7
+              },
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-20",
+          "minuteOfDay": 540,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": {
+              "title": "ValRecall 生日",
+              "message": "明天是妈妈的生日。",
+              "birthdayIds": ["birthday-one"]
+            },
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-20",
+              "milestones": {
+                "birthday-one|2026-11-21": 1
+              },
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-21",
+          "minuteOfDay": 540,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": {
+              "title": "ValRecall 生日",
+              "message": "今天是妈妈的生日。",
+              "birthdayIds": ["birthday-one"]
+            },
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-21",
+              "milestones": {
+                "birthday-one|2026-11-21": 0
+              },
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-21",
+          "minuteOfDay": 600,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-21",
+              "milestones": {
+                "birthday-one|2026-11-21": 0
+              },
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-23",
+          "minuteOfDay": 540,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-23",
+              "milestones": {
+                "birthday-one|2026-11-21": 0
+              },
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-24",
+          "minuteOfDay": 540,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-24",
+              "milestones": {},
+              "wishes": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "catch-up after several offline days sends only the smallest due lead",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 21,
+            "wishReminder": false
+          },
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 22,
+            "wishReminder": false
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-10",
+        "milestones": {},
+        "wishes": []
+      },
+      "steps": [
+        {
+          "today": "2026-11-20",
+          "minuteOfDay": 480,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": {
+              "title": "ValRecall 生日",
+              "message": "明天是妈妈的生日，2 天后是小林的生日。",
+              "birthdayIds": ["birthday-one", "birthday-two"]
+            },
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-19",
+              "milestones": {
+                "birthday-one|2026-11-21": 1,
+                "birthday-two|2026-11-22": 7
+              },
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-20",
+          "minuteOfDay": 600,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-20",
+              "milestones": {
+                "birthday-one|2026-11-21": 1,
+                "birthday-two|2026-11-22": 7
+              },
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-21",
+          "minuteOfDay": 540,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": {
+              "title": "ValRecall 生日",
+              "message": "今天是妈妈的生日，明天是小林的生日。",
+              "birthdayIds": ["birthday-one", "birthday-two"]
+            },
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-21",
+              "milestones": {
+                "birthday-one|2026-11-21": 0,
+                "birthday-two|2026-11-22": 1
+              },
+              "wishes": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "consecutive days that only run before the daily time",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 20,
+            "wishReminder": false
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": null,
+        "milestones": {},
+        "wishes": []
+      },
+      "steps": [
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 480,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-13",
+              "milestones": {},
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-15",
+          "minuteOfDay": 480,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": {
+              "title": "ValRecall 生日",
+              "message": "5 天后是妈妈的生日。",
+              "birthdayIds": ["birthday-one"]
+            },
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-14",
+              "milestones": {
+                "birthday-one|2026-11-20": 7
+              },
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-16",
+          "minuteOfDay": 480,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-15",
+              "milestones": {
+                "birthday-one|2026-11-20": 7
+              },
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-17",
+          "minuteOfDay": 480,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-16",
+              "milestones": {
+                "birthday-one|2026-11-20": 7
+              },
+              "wishes": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "a device only on before the daily time gets the day itself",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 16,
+            "wishReminder": false
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-13",
+        "milestones": {},
+        "wishes": []
+      },
+      "steps": [
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 480,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-13",
+              "milestones": {},
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-15",
+          "minuteOfDay": 480,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": {
+              "title": "ValRecall 生日",
+              "message": "明天是小林的生日。",
+              "birthdayIds": ["birthday-two"]
+            },
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-14",
+              "milestones": {
+                "birthday-two|2026-11-16": 1
+              },
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-16",
+          "minuteOfDay": 480,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": {
+              "title": "ValRecall 生日",
+              "message": "今天是小林的生日。",
+              "birthdayIds": ["birthday-two"]
+            },
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-15",
+              "milestones": {
+                "birthday-two|2026-11-16": 0
+              },
+              "wishes": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "a catch-up before the daily time still leaves today's slot to run",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 16,
+            "wishReminder": false
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-13",
+        "milestones": {},
+        "wishes": []
+      },
+      "steps": [
+        {
+          "today": "2026-11-15",
+          "minuteOfDay": 480,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": {
+              "title": "ValRecall 生日",
+              "message": "明天是妈妈的生日。",
+              "birthdayIds": ["birthday-one"]
+            },
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-14",
+              "milestones": {
+                "birthday-one|2026-11-16": 1
+              },
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-15",
+          "minuteOfDay": 510,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "rules": {
+            "version": 1,
+            "enabled": true,
+            "dailyTime": "09:00",
+            "dayBefore": true,
+            "weekBefore": true,
+            "wishLeadMinutes": 5,
+            "birthdays": [
+              {
+                "id": "birthday-one",
+                "name": "妈妈",
+                "month": 11,
+                "day": 16,
+                "wishReminder": false
+              },
+              {
+                "id": "birthday-two",
+                "name": "小林",
+                "month": 11,
+                "day": 15,
+                "wishReminder": false
+              }
+            ]
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-14",
+              "milestones": {
+                "birthday-one|2026-11-16": 1
+              },
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-15",
+          "minuteOfDay": 540,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": {
+              "title": "ValRecall 生日",
+              "message": "今天是小林的生日。",
+              "birthdayIds": ["birthday-two"]
+            },
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-15",
+              "milestones": {
+                "birthday-one|2026-11-16": 1,
+                "birthday-two|2026-11-15": 0
+              },
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-15",
+          "minuteOfDay": 600,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-15",
+              "milestones": {
+                "birthday-one|2026-11-16": 1,
+                "birthday-two|2026-11-15": 0
+              },
+              "wishes": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "the housekeeping wake leaves a missed slot to the daily time",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 16,
+            "wishReminder": false
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-14",
+        "milestones": {},
+        "wishes": []
+      },
+      "steps": [
+        {
+          "today": "2026-11-15",
+          "minuteOfDay": 540,
+          "canNotify": {
+            "daily": false,
+            "wish": true
+          },
+          "housekeeping": true,
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-14",
+              "milestones": {},
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-16",
+          "minuteOfDay": 1,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "housekeeping": true,
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-14",
+              "milestones": {},
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-16",
+          "minuteOfDay": 540,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "housekeeping": true,
+          "expected": {
+            "milestone": {
+              "title": "ValRecall 生日",
+              "message": "今天是妈妈的生日。",
+              "birthdayIds": ["birthday-one"]
+            },
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-16",
+              "milestones": {
+                "birthday-one|2026-11-16": 0
+              },
+              "wishes": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "any other start catches a missed slot up at once",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 16,
+            "wishReminder": false
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-14",
+        "milestones": {},
+        "wishes": []
+      },
+      "steps": [
+        {
+          "today": "2026-11-16",
+          "minuteOfDay": 1,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "housekeeping": false,
+          "expected": {
+            "milestone": {
+              "title": "ValRecall 生日",
+              "message": "今天是妈妈的生日。",
+              "birthdayIds": ["birthday-one"]
+            },
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-15",
+              "milestones": {
+                "birthday-one|2026-11-16": 0
+              },
+              "wishes": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "the day itself and its wish in one evaluation send one line each",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "00:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          },
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": false
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-14",
+        "milestones": {
+          "birthday-one|2026-11-15": 1,
+          "birthday-two|2026-11-15": 1
+        },
+        "wishes": []
+      },
+      "steps": [
+        {
+          "today": "2026-11-15",
+          "minuteOfDay": 10,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": {
+              "title": "ValRecall 生日",
+              "message": "今天是小林的生日。",
+              "birthdayIds": ["birthday-two"]
+            },
+            "wishes": [
+              {
+                "birthdayId": "birthday-one",
+                "date": "2026-11-15",
+                "title": "ValRecall 生日",
+                "message": "今天是妈妈的生日。"
+              }
+            ],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-15",
+              "milestones": {
+                "birthday-one|2026-11-15": 0,
+                "birthday-two|2026-11-15": 0
+              },
+              "wishes": ["birthday-one|2026-11-15"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "a catch-up in the first hour sends the wish instead of the same milestone line",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-13",
+        "milestones": {},
+        "wishes": []
+      },
+      "steps": [
+        {
+          "today": "2026-11-15",
+          "minuteOfDay": 30,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [
+              {
+                "birthdayId": "birthday-one",
+                "date": "2026-11-15",
+                "title": "ValRecall 生日",
+                "message": "今天是妈妈的生日。"
+              }
+            ],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-14",
+              "milestones": {
+                "birthday-one|2026-11-15": 0
+              },
+              "wishes": ["birthday-one|2026-11-15"]
+            }
+          }
+        },
+        {
+          "today": "2026-11-15",
+          "minuteOfDay": 540,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-15",
+              "milestones": {
+                "birthday-one|2026-11-15": 0
+              },
+              "wishes": ["birthday-one|2026-11-15"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "a lead enabled later",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": false,
+        "weekBefore": false,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 20,
+            "wishReminder": false
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-13",
+        "milestones": {},
+        "wishes": []
+      },
+      "steps": [
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 540,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-14",
+              "milestones": {},
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-15",
+          "minuteOfDay": 540,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "rules": {
+            "version": 1,
+            "enabled": true,
+            "dailyTime": "09:00",
+            "dayBefore": false,
+            "weekBefore": true,
+            "wishLeadMinutes": 5,
+            "birthdays": [
+              {
+                "id": "birthday-one",
+                "name": "妈妈",
+                "month": 11,
+                "day": 20,
+                "wishReminder": false
+              }
+            ]
+          },
+          "expected": {
+            "milestone": {
+              "title": "ValRecall 生日",
+              "message": "5 天后是妈妈的生日。",
+              "birthdayIds": ["birthday-one"]
+            },
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-15",
+              "milestones": {
+                "birthday-one|2026-11-20": 7
+              },
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-16",
+          "minuteOfDay": 540,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "rules": {
+            "version": 1,
+            "enabled": true,
+            "dailyTime": "09:00",
+            "dayBefore": true,
+            "weekBefore": true,
+            "wishLeadMinutes": 5,
+            "birthdays": [
+              {
+                "id": "birthday-one",
+                "name": "妈妈",
+                "month": 11,
+                "day": 20,
+                "wishReminder": false
+              }
+            ]
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-16",
+              "milestones": {
+                "birthday-one|2026-11-20": 7
+              },
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-19",
+          "minuteOfDay": 540,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": {
+              "title": "ValRecall 生日",
+              "message": "明天是妈妈的生日。",
+              "birthdayIds": ["birthday-one"]
+            },
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-19",
+              "milestones": {
+                "birthday-one|2026-11-20": 1
+              },
+              "wishes": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "a lead enabled later does not repeat a larger one",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 20,
+            "wishReminder": false
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-18",
+        "milestones": {
+          "birthday-one|2026-11-20": 1
+        },
+        "wishes": []
+      },
+      "steps": [
+        {
+          "today": "2026-11-19",
+          "minuteOfDay": 540,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-19",
+              "milestones": {
+                "birthday-one|2026-11-20": 1
+              },
+              "wishes": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "markers are pruned two days after their occurrence date",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 12,
+            "wishReminder": false
+          },
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 30,
+            "wishReminder": false
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-13",
+        "milestones": {
+          "birthday-gone|2026-11-11": 0,
+          "birthday-one|2026-11-12": 0,
+          "birthday-gone|2026-11-20": 1
+        },
+        "wishes": []
+      },
+      "steps": [
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 540,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-14",
+              "milestones": {
+                "birthday-one|2026-11-12": 0,
+                "birthday-gone|2026-11-20": 1
+              },
+              "wishes": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "an unavailable channel neither notifies nor uses its markers",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 21,
+            "wishReminder": false
+          },
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-13",
+        "milestones": {},
+        "wishes": []
+      },
+      "steps": [
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 540,
+          "canNotify": {
+            "daily": false,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-13",
+              "milestones": {},
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 541,
+          "canNotify": {
+            "daily": true,
+            "wish": false
+          },
+          "expected": {
+            "milestone": {
+              "title": "ValRecall 生日",
+              "message": "明天是小林的生日，7 天后是妈妈的生日。",
+              "birthdayIds": ["birthday-two", "birthday-one"]
+            },
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-14",
+              "milestones": {
+                "birthday-one|2026-11-21": 7,
+                "birthday-two|2026-11-15": 1
+              },
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 1436,
+          "canNotify": {
+            "daily": true,
+            "wish": false
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-14",
+              "milestones": {
+                "birthday-one|2026-11-21": 7,
+                "birthday-two|2026-11-15": 1
+              },
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 1437,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [
+              {
+                "birthdayId": "birthday-two",
+                "date": "2026-11-15",
+                "title": "ValRecall 生日",
+                "message": "还有 3 分钟就是小林的生日。"
+              }
+            ],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-14",
+              "milestones": {
+                "birthday-one|2026-11-21": 7,
+                "birthday-two|2026-11-15": 1
+              },
+              "wishes": ["birthday-two|2026-11-15"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "switched-off rules notify nothing and keep the state as it is",
+      "rules": {
+        "version": 1,
+        "enabled": false,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 14,
+            "wishReminder": true
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-01",
+        "milestones": {
+          "birthday-one|2026-10-01": 0
+        },
+        "wishes": ["birthday-one|2026-10-01"]
+      },
+      "steps": [
+        {
+          "today": "2026-11-13",
+          "minuteOfDay": 1436,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-01",
+              "milestones": {
+                "birthday-one|2026-10-01": 0
+              },
+              "wishes": ["birthday-one|2026-10-01"]
+            }
+          }
+        },
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 540,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-01",
+              "milestones": {
+                "birthday-one|2026-10-01": 0
+              },
+              "wishes": ["birthday-one|2026-10-01"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "a fresh state waits for the daily time on its first day",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 14,
+            "wishReminder": false
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": null,
+        "milestones": {},
+        "wishes": []
+      },
+      "steps": [
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 480,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-13",
+              "milestones": {},
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 539,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-13",
+              "milestones": {},
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 540,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": {
+              "title": "ValRecall 生日",
+              "message": "今天是妈妈的生日。",
+              "birthdayIds": ["birthday-one"]
+            },
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-14",
+              "milestones": {
+                "birthday-one|2026-11-14": 0
+              },
+              "wishes": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "daily time 23:30 with a five-minute wish lead",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "23:30",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-13",
+        "milestones": {},
+        "wishes": []
+      },
+      "steps": [
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 1409,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-13",
+              "milestones": {},
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 1410,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": {
+              "title": "ValRecall 生日",
+              "message": "明天是小林的生日。",
+              "birthdayIds": ["birthday-two"]
+            },
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-14",
+              "milestones": {
+                "birthday-two|2026-11-15": 1
+              },
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 1435,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [
+              {
+                "birthdayId": "birthday-two",
+                "date": "2026-11-15",
+                "title": "ValRecall 生日",
+                "message": "还有 5 分钟就是小林的生日。"
+              }
+            ],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-14",
+              "milestones": {
+                "birthday-two|2026-11-15": 1
+              },
+              "wishes": ["birthday-two|2026-11-15"]
+            }
+          }
+        },
+        {
+          "today": "2026-11-15",
+          "minuteOfDay": 0,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-14",
+              "milestones": {
+                "birthday-two|2026-11-15": 1
+              },
+              "wishes": ["birthday-two|2026-11-15"]
+            }
+          }
+        },
+        {
+          "today": "2026-11-15",
+          "minuteOfDay": 1410,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": {
+              "title": "ValRecall 生日",
+              "message": "今天是小林的生日。",
+              "birthdayIds": ["birthday-two"]
+            },
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-15",
+              "milestones": {
+                "birthday-two|2026-11-15": 0
+              },
+              "wishes": ["birthday-two|2026-11-15"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "many birthdays combine into one notice with three names",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 14,
+            "wishReminder": false
+          },
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 14,
+            "wishReminder": false
+          },
+          {
+            "id": "birthday-three",
+            "name": "Alex",
+            "month": 11,
+            "day": 14,
+            "wishReminder": false
+          },
+          {
+            "id": "birthday-four",
+            "name": "妈妈",
+            "month": 11,
+            "day": 15,
+            "wishReminder": false
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-13",
+        "milestones": {},
+        "wishes": []
+      },
+      "steps": [
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 540,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": {
+              "title": "ValRecall 生日",
+              "message": "今天是Alex、妈妈、小林的生日，另有 1 人。",
+              "birthdayIds": ["birthday-three", "birthday-one", "birthday-two", "birthday-four"]
+            },
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2026-11-14",
+              "milestones": {
+                "birthday-one|2026-11-14": 0,
+                "birthday-two|2026-11-14": 0,
+                "birthday-three|2026-11-14": 0,
+                "birthday-four|2026-11-15": 1
+              },
+              "wishes": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "February 29 in a common year uses February 28",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 2,
+            "day": 29,
+            "wishReminder": false
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2027-02-26",
+        "milestones": {},
+        "wishes": []
+      },
+      "steps": [
+        {
+          "today": "2027-02-27",
+          "minuteOfDay": 540,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": {
+              "title": "ValRecall 生日",
+              "message": "明天是妈妈的生日。",
+              "birthdayIds": ["birthday-one"]
+            },
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2027-02-27",
+              "milestones": {
+                "birthday-one|2027-02-28": 1
+              },
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2027-02-28",
+          "minuteOfDay": 540,
+          "canNotify": {
+            "daily": true,
+            "wish": true
+          },
+          "expected": {
+            "milestone": {
+              "title": "ValRecall 生日",
+              "message": "今天是妈妈的生日。",
+              "birthdayIds": ["birthday-one"]
+            },
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": "2027-02-28",
+              "milestones": {
+                "birthday-one|2027-02-28": 0
+              },
+              "wishes": []
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "wish": [
+    {
+      "case": "boundaries at 23:54, 23:55, 23:59 and 00:59",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": null,
+        "milestones": {},
+        "wishes": []
+      },
+      "steps": [
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 1434,
+          "canNotify": {
+            "daily": false,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": null,
+              "milestones": {},
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 1435,
+          "canNotify": {
+            "daily": false,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [
+              {
+                "birthdayId": "birthday-two",
+                "date": "2026-11-15",
+                "title": "ValRecall 生日",
+                "message": "还有 5 分钟就是小林的生日。"
+              }
+            ],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": null,
+              "milestones": {},
+              "wishes": ["birthday-two|2026-11-15"]
+            }
+          }
+        },
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 1439,
+          "canNotify": {
+            "daily": false,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": null,
+              "milestones": {},
+              "wishes": ["birthday-two|2026-11-15"]
+            }
+          }
+        },
+        {
+          "today": "2026-11-15",
+          "minuteOfDay": 59,
+          "canNotify": {
+            "daily": false,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": null,
+              "milestones": {},
+              "wishes": ["birthday-two|2026-11-15"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "a missed moment still goes out at 00:59",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": null,
+        "milestones": {},
+        "wishes": []
+      },
+      "steps": [
+        {
+          "today": "2026-11-15",
+          "minuteOfDay": 59,
+          "canNotify": {
+            "daily": false,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [
+              {
+                "birthdayId": "birthday-two",
+                "date": "2026-11-15",
+                "title": "ValRecall 生日",
+                "message": "今天是小林的生日。"
+              }
+            ],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": null,
+              "milestones": {},
+              "wishes": ["birthday-two|2026-11-15"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "the window closes at 01:00",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": null,
+        "milestones": {},
+        "wishes": []
+      },
+      "steps": [
+        {
+          "today": "2026-11-15",
+          "minuteOfDay": 60,
+          "canNotify": {
+            "daily": false,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": null,
+              "milestones": {},
+              "wishes": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "a one-minute lead",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 1,
+        "birthdays": [
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": null,
+        "milestones": {},
+        "wishes": []
+      },
+      "steps": [
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 1438,
+          "canNotify": {
+            "daily": false,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": null,
+              "milestones": {},
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 1439,
+          "canNotify": {
+            "daily": false,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [
+              {
+                "birthdayId": "birthday-two",
+                "date": "2026-11-15",
+                "title": "ValRecall 生日",
+                "message": "还有 1 分钟就是小林的生日。"
+              }
+            ],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": null,
+              "milestones": {},
+              "wishes": ["birthday-two|2026-11-15"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "a sixty-minute lead",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 60,
+        "birthdays": [
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": null,
+        "milestones": {},
+        "wishes": []
+      },
+      "steps": [
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 1379,
+          "canNotify": {
+            "daily": false,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": null,
+              "milestones": {},
+              "wishes": []
+            }
+          }
+        },
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 1380,
+          "canNotify": {
+            "daily": false,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [
+              {
+                "birthdayId": "birthday-two",
+                "date": "2026-11-15",
+                "title": "ValRecall 生日",
+                "message": "还有 60 分钟就是小林的生日。"
+              }
+            ],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": null,
+              "milestones": {},
+              "wishes": ["birthday-two|2026-11-15"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "an already sent wish is not repeated",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": null,
+        "milestones": {},
+        "wishes": ["birthday-two|2026-11-15"]
+      },
+      "steps": [
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 1436,
+          "canNotify": {
+            "daily": false,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": null,
+              "milestones": {},
+              "wishes": ["birthday-two|2026-11-15"]
+            }
+          }
+        },
+        {
+          "today": "2026-11-15",
+          "minuteOfDay": 10,
+          "canNotify": {
+            "daily": false,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": null,
+              "milestones": {},
+              "wishes": ["birthday-two|2026-11-15"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "a January 1 birthday is wished on December 31",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 1,
+            "day": 1,
+            "wishReminder": true
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": null,
+        "milestones": {},
+        "wishes": []
+      },
+      "steps": [
+        {
+          "today": "2026-12-31",
+          "minuteOfDay": 1435,
+          "canNotify": {
+            "daily": false,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [
+              {
+                "birthdayId": "birthday-one",
+                "date": "2027-01-01",
+                "title": "ValRecall 生日",
+                "message": "还有 5 分钟就是妈妈的生日。"
+              }
+            ],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": null,
+              "milestones": {},
+              "wishes": ["birthday-one|2027-01-01"]
+            }
+          }
+        },
+        {
+          "today": "2027-01-01",
+          "minuteOfDay": 30,
+          "canNotify": {
+            "daily": false,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": null,
+              "milestones": {},
+              "wishes": ["birthday-one|2027-01-01"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "one notice per ticked birthday",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          },
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          },
+          {
+            "id": "birthday-three",
+            "name": "Alex",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          },
+          {
+            "id": "birthday-four",
+            "name": "妈妈",
+            "month": 11,
+            "day": 15,
+            "wishReminder": false
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": null,
+        "milestones": {},
+        "wishes": []
+      },
+      "steps": [
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 1436,
+          "canNotify": {
+            "daily": false,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [
+              {
+                "birthdayId": "birthday-three",
+                "date": "2026-11-15",
+                "title": "ValRecall 生日",
+                "message": "还有 4 分钟就是Alex的生日。"
+              },
+              {
+                "birthdayId": "birthday-one",
+                "date": "2026-11-15",
+                "title": "ValRecall 生日",
+                "message": "还有 4 分钟就是妈妈的生日。"
+              },
+              {
+                "birthdayId": "birthday-two",
+                "date": "2026-11-15",
+                "title": "ValRecall 生日",
+                "message": "还有 4 分钟就是小林的生日。"
+              }
+            ],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": null,
+              "milestones": {},
+              "wishes": [
+                "birthday-one|2026-11-15",
+                "birthday-three|2026-11-15",
+                "birthday-two|2026-11-15"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "February 29 is wished on February 27 in a common year",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 2,
+            "day": 29,
+            "wishReminder": true
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": null,
+        "milestones": {},
+        "wishes": []
+      },
+      "steps": [
+        {
+          "today": "2027-02-27",
+          "minuteOfDay": 1435,
+          "canNotify": {
+            "daily": false,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [
+              {
+                "birthdayId": "birthday-one",
+                "date": "2027-02-28",
+                "title": "ValRecall 生日",
+                "message": "还有 5 分钟就是妈妈的生日。"
+              }
+            ],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": null,
+              "milestones": {},
+              "wishes": ["birthday-one|2027-02-28"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "wish keys are pruned two days after their date",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": null,
+        "milestones": {},
+        "wishes": ["birthday-one|2026-12-01", "birthday-two|2026-11-12", "birthday-two|2026-11-11"]
+      },
+      "steps": [
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 1000,
+          "canNotify": {
+            "daily": false,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": null,
+              "milestones": {},
+              "wishes": ["birthday-two|2026-11-12", "birthday-one|2026-12-01"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": "a long name is cut to twelve code points",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": null,
+        "milestones": {},
+        "wishes": []
+      },
+      "steps": [
+        {
+          "today": "2026-11-14",
+          "minuteOfDay": 1435,
+          "canNotify": {
+            "daily": false,
+            "wish": true
+          },
+          "expected": {
+            "milestone": null,
+            "wishes": [
+              {
+                "birthdayId": "birthday-one",
+                "date": "2026-11-15",
+                "title": "ValRecall 生日",
+                "message": "还有 5 分钟就是妈妈🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂…的生日。"
+              }
+            ],
+            "state": {
+              "version": 1,
+              "lastEvaluationDate": null,
+              "milestones": {},
+              "wishes": ["birthday-one|2026-11-15"]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "wakes": [
+    {
+      "case": "today's daily check is still pending",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          },
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 21,
+            "wishReminder": false
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-13",
+        "milestones": {},
+        "wishes": []
+      },
+      "today": "2026-11-14",
+      "minuteOfDay": 480,
+      "expected": {
+        "daily": {
+          "date": "2026-11-14",
+          "minuteOfDay": 540
+        },
+        "wish": {
+          "date": "2026-11-14",
+          "minuteOfDay": 1435
+        }
+      }
+    },
+    {
+      "case": "today's daily check is done",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          },
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 21,
+            "wishReminder": false
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-14",
+        "milestones": {},
+        "wishes": []
+      },
+      "today": "2026-11-14",
+      "minuteOfDay": 600,
+      "expected": {
+        "daily": {
+          "date": "2026-11-15",
+          "minuteOfDay": 1
+        },
+        "wish": {
+          "date": "2026-11-14",
+          "minuteOfDay": 1435
+        }
+      }
+    },
+    {
+      "case": "today's slot already ran at an earlier daily time",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          },
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 21,
+            "wishReminder": false
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-14",
+        "milestones": {},
+        "wishes": []
+      },
+      "today": "2026-11-14",
+      "minuteOfDay": 480,
+      "expected": {
+        "daily": {
+          "date": "2026-11-15",
+          "minuteOfDay": 1
+        },
+        "wish": {
+          "date": "2026-11-14",
+          "minuteOfDay": 1435
+        }
+      }
+    },
+    {
+      "case": "a passed wish moment with the window open wakes now",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          },
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 21,
+            "wishReminder": false
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-14",
+        "milestones": {},
+        "wishes": []
+      },
+      "today": "2026-11-14",
+      "minuteOfDay": 1437,
+      "expected": {
+        "daily": {
+          "date": "2026-11-15",
+          "minuteOfDay": 1
+        },
+        "wish": {
+          "date": "2026-11-14",
+          "minuteOfDay": 1437
+        }
+      }
+    },
+    {
+      "case": "a blocked wish channel skips an open window for the next moment",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          },
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 21,
+            "wishReminder": true
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-14",
+        "milestones": {},
+        "wishes": []
+      },
+      "today": "2026-11-14",
+      "minuteOfDay": 1437,
+      "canNotify": {
+        "daily": true,
+        "wish": false
+      },
+      "expected": {
+        "daily": {
+          "date": "2026-11-15",
+          "minuteOfDay": 1
+        },
+        "wish": {
+          "date": "2026-11-20",
+          "minuteOfDay": 1435
+        }
+      }
+    },
+    {
+      "case": "a blocked wish channel after midnight moves to next year",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-14",
+        "milestones": {},
+        "wishes": []
+      },
+      "today": "2026-11-15",
+      "minuteOfDay": 30,
+      "canNotify": {
+        "daily": true,
+        "wish": false
+      },
+      "expected": {
+        "daily": {
+          "date": "2026-11-15",
+          "minuteOfDay": 540
+        },
+        "wish": {
+          "date": "2027-11-14",
+          "minuteOfDay": 1435
+        }
+      }
+    },
+    {
+      "case": "a blocked wish channel keeps a moment still ahead",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-14",
+        "milestones": {},
+        "wishes": []
+      },
+      "today": "2026-11-14",
+      "minuteOfDay": 600,
+      "canNotify": {
+        "daily": false,
+        "wish": false
+      },
+      "expected": {
+        "daily": {
+          "date": "2026-11-15",
+          "minuteOfDay": 1
+        },
+        "wish": {
+          "date": "2026-11-14",
+          "minuteOfDay": 1435
+        }
+      }
+    },
+    {
+      "case": "a sent wish moves to next year's occurrence",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          },
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 21,
+            "wishReminder": false
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-14",
+        "milestones": {},
+        "wishes": ["birthday-two|2026-11-15"]
+      },
+      "today": "2026-11-14",
+      "minuteOfDay": 1437,
+      "expected": {
+        "daily": {
+          "date": "2026-11-15",
+          "minuteOfDay": 1
+        },
+        "wish": {
+          "date": "2027-11-14",
+          "minuteOfDay": 1435
+        }
+      }
+    },
+    {
+      "case": "after midnight the open window wakes now",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          },
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 21,
+            "wishReminder": false
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-14",
+        "milestones": {},
+        "wishes": []
+      },
+      "today": "2026-11-15",
+      "minuteOfDay": 30,
+      "expected": {
+        "daily": {
+          "date": "2026-11-15",
+          "minuteOfDay": 540
+        },
+        "wish": {
+          "date": "2026-11-15",
+          "minuteOfDay": 30
+        }
+      }
+    },
+    {
+      "case": "an unsent wish whose window closed moves to next year",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          },
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 21,
+            "wishReminder": false
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-15",
+        "milestones": {},
+        "wishes": []
+      },
+      "today": "2026-11-15",
+      "minuteOfDay": 60,
+      "expected": {
+        "daily": {
+          "date": "2026-11-16",
+          "minuteOfDay": 1
+        },
+        "wish": {
+          "date": "2027-11-14",
+          "minuteOfDay": 1435
+        }
+      }
+    },
+    {
+      "case": "nothing ticked has no wish wake",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": false
+          },
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 21,
+            "wishReminder": false
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-14",
+        "milestones": {},
+        "wishes": []
+      },
+      "today": "2026-11-14",
+      "minuteOfDay": 600,
+      "expected": {
+        "daily": {
+          "date": "2026-11-15",
+          "minuteOfDay": 1
+        },
+        "wish": null
+      }
+    },
+    {
+      "case": "switched-off rules have no wish wake",
+      "rules": {
+        "version": 1,
+        "enabled": false,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-13",
+        "milestones": {},
+        "wishes": []
+      },
+      "today": "2026-11-14",
+      "minuteOfDay": 480,
+      "expected": {
+        "daily": {
+          "date": "2026-11-14",
+          "minuteOfDay": 540
+        },
+        "wish": null
+      }
+    },
+    {
+      "case": "a midnight daily time wakes at 00:00",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "00:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-14",
+        "milestones": {},
+        "wishes": []
+      },
+      "today": "2026-11-14",
+      "minuteOfDay": 600,
+      "expected": {
+        "daily": {
+          "date": "2026-11-15",
+          "minuteOfDay": 0
+        },
+        "wish": {
+          "date": "2026-11-14",
+          "minuteOfDay": 1435
+        }
+      }
+    },
+    {
+      "case": "the earliest of several ticked birthdays with a sixty-minute lead",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 60,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 21,
+            "wishReminder": true
+          },
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-14",
+        "milestones": {},
+        "wishes": []
+      },
+      "today": "2026-11-14",
+      "minuteOfDay": 600,
+      "expected": {
+        "daily": {
+          "date": "2026-11-15",
+          "minuteOfDay": 1
+        },
+        "wish": {
+          "date": "2026-11-14",
+          "minuteOfDay": 1380
+        }
+      }
+    },
+    {
+      "case": "February 29 wakes on February 28 of the next leap year",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 2,
+            "day": 29,
+            "wishReminder": true
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2027-03-01",
+        "milestones": {},
+        "wishes": []
+      },
+      "today": "2027-03-01",
+      "minuteOfDay": 600,
+      "expected": {
+        "daily": {
+          "date": "2027-03-02",
+          "minuteOfDay": 1
+        },
+        "wish": {
+          "date": "2028-02-28",
+          "minuteOfDay": 1435
+        }
+      }
+    },
+    {
+      "case": "a late daily time wakes the same evening",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "23:30",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": true
+          }
+        ]
+      },
+      "state": {
+        "version": 1,
+        "lastEvaluationDate": "2026-11-13",
+        "milestones": {},
+        "wishes": []
+      },
+      "today": "2026-11-14",
+      "minuteOfDay": 1000,
+      "expected": {
+        "daily": {
+          "date": "2026-11-14",
+          "minuteOfDay": 1410
+        },
+        "wish": {
+          "date": "2026-11-14",
+          "minuteOfDay": 1435
+        }
+      }
+    }
+  ],
+  "text": [
+    {
+      "case": "one name today",
+      "kind": "milestone",
+      "items": [
+        {
+          "id": "birthday-one",
+          "name": "妈妈",
+          "daysUntil": 0
+        }
+      ],
+      "expected": "今天是妈妈的生日。"
+    },
+    {
+      "case": "two names today",
+      "kind": "milestone",
+      "items": [
+        {
+          "id": "birthday-two",
+          "name": "小林",
+          "daysUntil": 0
+        },
+        {
+          "id": "birthday-one",
+          "name": "妈妈",
+          "daysUntil": 0
+        }
+      ],
+      "expected": "今天是妈妈、小林的生日。"
+    },
+    {
+      "case": "two days joined",
+      "kind": "milestone",
+      "items": [
+        {
+          "id": "birthday-two",
+          "name": "小林",
+          "daysUntil": 1
+        },
+        {
+          "id": "birthday-one",
+          "name": "妈妈",
+          "daysUntil": 0
+        }
+      ],
+      "expected": "今天是妈妈的生日，明天是小林的生日。"
+    },
+    {
+      "case": "a later day uses N 天后",
+      "kind": "milestone",
+      "items": [
+        {
+          "id": "birthday-three",
+          "name": "Alex",
+          "daysUntil": 7
+        }
+      ],
+      "expected": "7 天后是Alex的生日。"
+    },
+    {
+      "case": "three names and the rest counted",
+      "kind": "milestone",
+      "items": [
+        {
+          "id": "birthday-five",
+          "name": "妈妈",
+          "daysUntil": 7
+        },
+        {
+          "id": "birthday-four",
+          "name": "Alex",
+          "daysUntil": 7
+        },
+        {
+          "id": "birthday-three",
+          "name": "Alex",
+          "daysUntil": 1
+        },
+        {
+          "id": "birthday-two",
+          "name": "小林",
+          "daysUntil": 0
+        },
+        {
+          "id": "birthday-one",
+          "name": "妈妈",
+          "daysUntil": 0
+        }
+      ],
+      "expected": "今天是妈妈、小林的生日，明天是Alex的生日，另有 2 人。"
+    },
+    {
+      "case": "four names on one day",
+      "kind": "milestone",
+      "items": [
+        {
+          "id": "birthday-one",
+          "name": "妈妈",
+          "daysUntil": 0
+        },
+        {
+          "id": "birthday-two",
+          "name": "小林",
+          "daysUntil": 0
+        },
+        {
+          "id": "birthday-three",
+          "name": "Alex",
+          "daysUntil": 0
+        },
+        {
+          "id": "birthday-four",
+          "name": "妈妈",
+          "daysUntil": 0
+        }
+      ],
+      "expected": "今天是Alex、妈妈、妈妈的生日，另有 1 人。"
+    },
+    {
+      "case": "an emoji name is cut by code points",
+      "kind": "milestone",
+      "items": [
+        {
+          "id": "birthday-one",
+          "name": "妈妈🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂",
+          "daysUntil": 0
+        }
+      ],
+      "expected": "今天是妈妈🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂…的生日。"
+    },
+    {
+      "case": "a twelve code point name is kept whole",
+      "kind": "milestone",
+      "items": [
+        {
+          "id": "birthday-one",
+          "name": "妈妈🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂",
+          "daysUntil": 1
+        }
+      ],
+      "expected": "明天是妈妈🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂的生日。"
+    },
+    {
+      "case": "wish before midnight",
+      "kind": "wish",
+      "name": "妈妈",
+      "daysUntil": 1,
+      "minuteOfDay": 1435,
+      "expected": "还有 5 分钟就是妈妈的生日。"
+    },
+    {
+      "case": "wish one minute before midnight",
+      "kind": "wish",
+      "name": "Alex",
+      "daysUntil": 1,
+      "minuteOfDay": 1439,
+      "expected": "还有 1 分钟就是Alex的生日。"
+    },
+    {
+      "case": "wish after midnight",
+      "kind": "wish",
+      "name": "小林",
+      "daysUntil": 0,
+      "minuteOfDay": 30,
+      "expected": "今天是小林的生日。"
+    },
+    {
+      "case": "truncate keeps a short text",
+      "kind": "truncate",
+      "text": "Alex",
+      "max": 4,
+      "expected": "Alex"
+    },
+    {
+      "case": "truncate cuts a long text",
+      "kind": "truncate",
+      "text": "Alex",
+      "max": 3,
+      "expected": "Ale…"
+    },
+    {
+      "case": "truncate never splits an emoji",
+      "kind": "truncate",
+      "text": "🎂🎂🎂",
+      "max": 2,
+      "expected": "🎂🎂…"
+    },
+    {
+      "case": "truncate counts mixed scripts by code point",
+      "kind": "truncate",
+      "text": "妈妈🎂小林",
+      "max": 3,
+      "expected": "妈妈🎂…"
+    },
+    {
+      "case": "truncate an empty text",
+      "kind": "truncate",
+      "text": "",
+      "max": 0,
+      "expected": ""
+    },
+    {
+      "case": "truncate to nothing",
+      "kind": "truncate",
+      "text": "妈妈",
+      "max": 0,
+      "expected": "…"
+    }
+  ],
+  "widgetLine": [
+    {
+      "case": "today",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 14,
+            "wishReminder": false
+          }
+        ]
+      },
+      "today": "2026-11-14",
+      "expected": "今天妈妈生日"
+    },
+    {
+      "case": "tomorrow",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 15,
+            "wishReminder": false
+          }
+        ]
+      },
+      "today": "2026-11-14",
+      "expected": "明天妈妈生日"
+    },
+    {
+      "case": "three days away",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 17,
+            "wishReminder": false
+          }
+        ]
+      },
+      "today": "2026-11-14",
+      "expected": "3 天后妈妈生日"
+    },
+    {
+      "case": "seven days away is still shown",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 21,
+            "wishReminder": false
+          }
+        ]
+      },
+      "today": "2026-11-14",
+      "expected": "7 天后妈妈生日"
+    },
+    {
+      "case": "eight days away is not shown",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 22,
+            "wishReminder": false
+          }
+        ]
+      },
+      "today": "2026-11-14",
+      "expected": null
+    },
+    {
+      "case": "two people today",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 14,
+            "wishReminder": false
+          },
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 14,
+            "wishReminder": false
+          }
+        ]
+      },
+      "today": "2026-11-14",
+      "expected": "今天妈妈等 2 人生日"
+    },
+    {
+      "case": "the nearest day wins",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 17,
+            "wishReminder": false
+          },
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": false
+          }
+        ]
+      },
+      "today": "2026-11-14",
+      "expected": "明天小林生日"
+    },
+    {
+      "case": "three people tomorrow",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 15,
+            "wishReminder": false
+          },
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": false
+          },
+          {
+            "id": "birthday-three",
+            "name": "Alex",
+            "month": 11,
+            "day": 15,
+            "wishReminder": false
+          },
+          {
+            "id": "birthday-four",
+            "name": "妈妈",
+            "month": 11,
+            "day": 18,
+            "wishReminder": false
+          }
+        ]
+      },
+      "today": "2026-11-14",
+      "expected": "明天Alex等 3 人生日"
+    },
+    {
+      "case": "a long name is cut to eight code points",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈🎂🎂🎂🎂🎂🎂🎂",
+            "month": 11,
+            "day": 14,
+            "wishReminder": false
+          }
+        ]
+      },
+      "today": "2026-11-14",
+      "expected": "今天妈妈🎂🎂🎂🎂🎂🎂…生日"
+    },
+    {
+      "case": "December 31 shows a January 1 birthday",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 1,
+            "day": 1,
+            "wishReminder": false
+          }
+        ]
+      },
+      "today": "2026-12-31",
+      "expected": "明天妈妈生日"
+    },
+    {
+      "case": "switched off shows nothing",
+      "rules": {
+        "version": 1,
+        "enabled": false,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 11,
+            "day": 14,
+            "wishReminder": false
+          }
+        ]
+      },
+      "today": "2026-11-14",
+      "expected": null
+    },
+    {
+      "case": "no birthdays shows nothing",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": []
+      },
+      "today": "2026-11-14",
+      "expected": null
+    }
+  ],
+  "sanitize": [
+    {
+      "case": "rows at every limit are accepted",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "23:59",
+        "dayBefore": false,
+        "weekBefore": true,
+        "wishLeadMinutes": 60,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 2,
+            "day": 29,
+            "wishReminder": true
+          },
+          {
+            "id": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+            "name": "林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林",
+            "month": 12,
+            "day": 31,
+            "wishReminder": false
+          },
+          {
+            "id": "Z",
+            "name": "🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂",
+            "month": 1,
+            "day": 1,
+            "wishReminder": false
+          },
+          {
+            "id": "birthday_two",
+            "name": " Alex ",
+            "month": 4,
+            "day": 30,
+            "wishReminder": false
+          }
+        ]
+      },
+      "expected": {
+        "rules": {
+          "version": 1,
+          "enabled": true,
+          "dailyTime": "23:59",
+          "dayBefore": false,
+          "weekBefore": true,
+          "wishLeadMinutes": 60,
+          "birthdays": [
+            {
+              "id": "birthday-one",
+              "name": "妈妈",
+              "month": 2,
+              "day": 29,
+              "wishReminder": true
+            },
+            {
+              "id": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+              "name": "林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林",
+              "month": 12,
+              "day": 31,
+              "wishReminder": false
+            },
+            {
+              "id": "Z",
+              "name": "🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂",
+              "month": 1,
+              "day": 1,
+              "wishReminder": false
+            },
+            {
+              "id": "birthday_two",
+              "name": " Alex ",
+              "month": 4,
+              "day": 30,
+              "wishReminder": false
+            }
+          ]
+        },
+        "dropped": []
+      }
+    },
+    {
+      "case": "rows past a limit are dropped by id",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 1,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 3,
+            "day": 5,
+            "wishReminder": false
+          },
+          {
+            "id": "",
+            "name": "妈妈",
+            "month": 3,
+            "day": 5,
+            "wishReminder": false
+          },
+          {
+            "id": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+            "name": "妈妈",
+            "month": 3,
+            "day": 5,
+            "wishReminder": false
+          },
+          {
+            "id": "birthday one",
+            "name": "妈妈",
+            "month": 3,
+            "day": 5,
+            "wishReminder": false
+          },
+          {
+            "id": 7,
+            "name": "妈妈",
+            "month": 3,
+            "day": 5,
+            "wishReminder": false
+          },
+          {
+            "id": "name-empty",
+            "name": "",
+            "month": 3,
+            "day": 5,
+            "wishReminder": false
+          },
+          {
+            "id": "name-blank",
+            "name": "   ",
+            "month": 3,
+            "day": 5,
+            "wishReminder": false
+          },
+          {
+            "id": "name-long",
+            "name": "林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林",
+            "month": 3,
+            "day": 5,
+            "wishReminder": false
+          },
+          {
+            "id": "name-emoji-long",
+            "name": "🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂🎂A",
+            "month": 3,
+            "day": 5,
+            "wishReminder": false
+          },
+          {
+            "id": "name-line-break",
+            "name": "妈\n妈",
+            "month": 3,
+            "day": 5,
+            "wishReminder": false
+          },
+          {
+            "id": "name-number",
+            "name": 5,
+            "month": 3,
+            "day": 5,
+            "wishReminder": false
+          },
+          {
+            "id": "month-zero",
+            "name": "妈妈",
+            "month": 0,
+            "day": 5,
+            "wishReminder": false
+          },
+          {
+            "id": "month-thirteen",
+            "name": "妈妈",
+            "month": 13,
+            "day": 5,
+            "wishReminder": false
+          },
+          {
+            "id": "month-text",
+            "name": "妈妈",
+            "month": "3",
+            "day": 5,
+            "wishReminder": false
+          },
+          {
+            "id": "day-zero",
+            "name": "妈妈",
+            "month": 3,
+            "day": 0,
+            "wishReminder": false
+          },
+          {
+            "id": "day-april-31",
+            "name": "妈妈",
+            "month": 4,
+            "day": 31,
+            "wishReminder": false
+          },
+          {
+            "id": "day-february-30",
+            "name": "妈妈",
+            "month": 2,
+            "day": 30,
+            "wishReminder": false
+          },
+          {
+            "id": "day-fraction",
+            "name": "妈妈",
+            "month": 3,
+            "day": 5.5,
+            "wishReminder": false
+          },
+          {
+            "id": "tick-text",
+            "name": "妈妈",
+            "month": 3,
+            "day": 5,
+            "wishReminder": "true"
+          },
+          {
+            "id": "birthday-one",
+            "name": "小林",
+            "month": 4,
+            "day": 1,
+            "wishReminder": true
+          },
+          null,
+          "birthday-two"
+        ]
+      },
+      "expected": {
+        "rules": {
+          "version": 1,
+          "enabled": true,
+          "dailyTime": "09:00",
+          "dayBefore": true,
+          "weekBefore": true,
+          "wishLeadMinutes": 1,
+          "birthdays": [
+            {
+              "id": "birthday-one",
+              "name": "妈妈",
+              "month": 3,
+              "day": 5,
+              "wishReminder": false
+            }
+          ]
+        },
+        "dropped": [
+          "",
+          "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+          "birthday one",
+          "name-empty",
+          "name-blank",
+          "name-long",
+          "name-emoji-long",
+          "name-line-break",
+          "name-number",
+          "month-zero",
+          "month-thirteen",
+          "month-text",
+          "day-zero",
+          "day-april-31",
+          "day-february-30",
+          "day-fraction",
+          "tick-text"
+        ]
+      }
+    },
+    {
+      "case": "an id is dropped once and never while a row with it is published",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "",
+            "month": 3,
+            "day": 5,
+            "wishReminder": false
+          },
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 3,
+            "day": 5,
+            "wishReminder": false
+          },
+          {
+            "id": "birthday-one",
+            "name": "小林",
+            "month": 4,
+            "day": 1,
+            "wishReminder": true
+          },
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 13,
+            "day": 1,
+            "wishReminder": false
+          },
+          {
+            "id": "birthday-two",
+            "name": "",
+            "month": 4,
+            "day": 1,
+            "wishReminder": false
+          }
+        ]
+      },
+      "expected": {
+        "rules": {
+          "version": 1,
+          "enabled": true,
+          "dailyTime": "09:00",
+          "dayBefore": true,
+          "weekBefore": true,
+          "wishLeadMinutes": 5,
+          "birthdays": [
+            {
+              "id": "birthday-one",
+              "name": "妈妈",
+              "month": 3,
+              "day": 5,
+              "wishReminder": false
+            }
+          ]
+        },
+        "dropped": ["birthday-two"]
+      }
+    },
+    {
+      "case": "invalid settings fall back to the defaults",
+      "rules": {
+        "version": 1,
+        "enabled": "yes",
+        "dailyTime": "24:00",
+        "dayBefore": null,
+        "weekBefore": 1,
+        "wishLeadMinutes": 61,
+        "birthdays": "none"
+      },
+      "expected": {
+        "rules": {
+          "version": 1,
+          "enabled": false,
+          "dailyTime": "09:00",
+          "dayBefore": true,
+          "weekBefore": true,
+          "wishLeadMinutes": 5,
+          "birthdays": []
+        },
+        "dropped": []
+      }
+    },
+    {
+      "case": "a zero-minute lead falls back to five",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "9:00",
+        "dayBefore": false,
+        "weekBefore": false,
+        "wishLeadMinutes": 0,
+        "birthdays": []
+      },
+      "expected": {
+        "rules": {
+          "version": 1,
+          "enabled": true,
+          "dailyTime": "09:00",
+          "dayBefore": false,
+          "weekBefore": false,
+          "wishLeadMinutes": 5,
+          "birthdays": []
+        },
+        "dropped": []
+      }
+    },
+    {
+      "case": "at most 1000 rows are kept",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": []
+      },
+      "repeatRow": {
+        "count": 1001,
+        "idPrefix": "r",
+        "idDigits": 4,
+        "row": {
+          "name": "妈妈",
+          "month": 3,
+          "day": 5,
+          "wishReminder": false
+        }
+      },
+      "expected": {
+        "rules": {
+          "version": 1,
+          "enabled": true,
+          "dailyTime": "09:00",
+          "dayBefore": true,
+          "weekBefore": true,
+          "wishLeadMinutes": 5,
+          "birthdays": []
+        },
+        "dropped": ["r1000"],
+        "keptRepeatedRows": 1000
+      }
+    }
+  ],
+  "sanitizeBudget": [
+    {
+      "case": "everything fits the byte budget",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 12,
+            "day": 1,
+            "wishReminder": false
+          },
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": false
+          },
+          {
+            "id": "birthday-three",
+            "name": "Alex",
+            "month": 11,
+            "day": 20,
+            "wishReminder": false
+          }
+        ]
+      },
+      "options": {
+        "maxBytes": 353,
+        "today": "2026-11-14"
+      },
+      "expected": {
+        "rules": {
+          "version": 1,
+          "enabled": true,
+          "dailyTime": "09:00",
+          "dayBefore": true,
+          "weekBefore": true,
+          "wishLeadMinutes": 5,
+          "birthdays": [
+            {
+              "id": "birthday-one",
+              "name": "妈妈",
+              "month": 12,
+              "day": 1,
+              "wishReminder": false
+            },
+            {
+              "id": "birthday-two",
+              "name": "小林",
+              "month": 11,
+              "day": 15,
+              "wishReminder": false
+            },
+            {
+              "id": "birthday-three",
+              "name": "Alex",
+              "month": 11,
+              "day": 20,
+              "wishReminder": false
+            }
+          ]
+        },
+        "dropped": []
+      }
+    },
+    {
+      "case": "the farthest birthday is dropped first",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 12,
+            "day": 1,
+            "wishReminder": false
+          },
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": false
+          },
+          {
+            "id": "birthday-three",
+            "name": "Alex",
+            "month": 11,
+            "day": 20,
+            "wishReminder": false
+          }
+        ]
+      },
+      "options": {
+        "maxBytes": 352,
+        "today": "2026-11-14"
+      },
+      "expected": {
+        "rules": {
+          "version": 1,
+          "enabled": true,
+          "dailyTime": "09:00",
+          "dayBefore": true,
+          "weekBefore": true,
+          "wishLeadMinutes": 5,
+          "birthdays": [
+            {
+              "id": "birthday-two",
+              "name": "小林",
+              "month": 11,
+              "day": 15,
+              "wishReminder": false
+            },
+            {
+              "id": "birthday-three",
+              "name": "Alex",
+              "month": 11,
+              "day": 20,
+              "wishReminder": false
+            }
+          ]
+        },
+        "dropped": ["birthday-one"]
+      }
+    },
+    {
+      "case": "rows are dropped until the budget is met exactly",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 12,
+            "day": 1,
+            "wishReminder": false
+          },
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": false
+          },
+          {
+            "id": "birthday-three",
+            "name": "Alex",
+            "month": 11,
+            "day": 20,
+            "wishReminder": false
+          }
+        ]
+      },
+      "options": {
+        "maxBytes": 196,
+        "today": "2026-11-14"
+      },
+      "expected": {
+        "rules": {
+          "version": 1,
+          "enabled": true,
+          "dailyTime": "09:00",
+          "dayBefore": true,
+          "weekBefore": true,
+          "wishLeadMinutes": 5,
+          "birthdays": [
+            {
+              "id": "birthday-two",
+              "name": "小林",
+              "month": 11,
+              "day": 15,
+              "wishReminder": false
+            }
+          ]
+        },
+        "dropped": ["birthday-one", "birthday-three"]
+      }
+    },
+    {
+      "case": "without today the largest id is dropped first",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "妈妈",
+            "month": 12,
+            "day": 1,
+            "wishReminder": false
+          },
+          {
+            "id": "birthday-two",
+            "name": "小林",
+            "month": 11,
+            "day": 15,
+            "wishReminder": false
+          },
+          {
+            "id": "birthday-three",
+            "name": "Alex",
+            "month": 11,
+            "day": 20,
+            "wishReminder": false
+          }
+        ]
+      },
+      "options": {
+        "maxBytes": 300
+      },
+      "expected": {
+        "rules": {
+          "version": 1,
+          "enabled": true,
+          "dailyTime": "09:00",
+          "dayBefore": true,
+          "weekBefore": true,
+          "wishLeadMinutes": 5,
+          "birthdays": [
+            {
+              "id": "birthday-one",
+              "name": "妈妈",
+              "month": 12,
+              "day": 1,
+              "wishReminder": false
+            },
+            {
+              "id": "birthday-three",
+              "name": "Alex",
+              "month": 11,
+              "day": 20,
+              "wishReminder": false
+            }
+          ]
+        },
+        "dropped": ["birthday-two"]
+      }
+    },
+    {
+      "case": "an emoji counts four UTF-8 bytes",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "🎂",
+            "month": 1,
+            "day": 1,
+            "wishReminder": true
+          }
+        ]
+      },
+      "options": {
+        "maxBytes": 191
+      },
+      "expected": {
+        "rules": {
+          "version": 1,
+          "enabled": true,
+          "dailyTime": "09:00",
+          "dayBefore": true,
+          "weekBefore": true,
+          "wishLeadMinutes": 5,
+          "birthdays": [
+            {
+              "id": "birthday-one",
+              "name": "🎂",
+              "month": 1,
+              "day": 1,
+              "wishReminder": true
+            }
+          ]
+        },
+        "dropped": []
+      }
+    },
+    {
+      "case": "one byte less drops the emoji row",
+      "rules": {
+        "version": 1,
+        "enabled": true,
+        "dailyTime": "09:00",
+        "dayBefore": true,
+        "weekBefore": true,
+        "wishLeadMinutes": 5,
+        "birthdays": [
+          {
+            "id": "birthday-one",
+            "name": "🎂",
+            "month": 1,
+            "day": 1,
+            "wishReminder": true
+          }
+        ]
+      },
+      "options": {
+        "maxBytes": 190
+      },
+      "expected": {
+        "rules": {
+          "version": 1,
+          "enabled": true,
+          "dailyTime": "09:00",
+          "dayBefore": true,
+          "weekBefore": true,
+          "wishLeadMinutes": 5,
+          "birthdays": []
+        },
+        "dropped": ["birthday-one"]
+      }
+    }
+  ]
+}

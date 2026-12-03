@@ -10,7 +10,7 @@ import {
 
 describe('legacy personal-note compatibility', () => {
   it('keeps legacy personal notes on items after the authorized standalone-note migration', () => {
-    expect(DATABASE_VERSION).toBe(6);
+    expect(DATABASE_VERSION).toBe(7);
     expect(Object.values(STORE_NAMES)).toEqual([
       'items',
       'screenshots',
@@ -28,6 +28,7 @@ describe('legacy personal-note compatibility', () => {
       'drafts',
       'learningReceipts',
       'reviewSessions',
+      'birthdays',
     ]);
   });
 

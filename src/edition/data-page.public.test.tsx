@@ -6,6 +6,7 @@ import { DataView } from '../dashboard/DataView';
 import { repository } from '../dashboard/services';
 import { downloadJson } from '../shared/extension';
 import { setDraftWritesStopped } from '../database/drafts';
+import type { ImportResult } from '../database/types';
 import { reloadDataPageAfterDelete } from './pending-capture-clear';
 import { REWARDS_STORAGE_KEY, startRewards } from './rewards';
 
@@ -32,7 +33,7 @@ vi.mock('../shared/extension', async (importOriginal) => ({
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const IMPORT_RESULT = {
+const IMPORT_RESULT: ImportResult = {
   items: 2,
   notes: 0,
   categories: 0,
@@ -41,6 +42,7 @@ const IMPORT_RESULT = {
   tasks: 1,
   taskCompletions: 0,
   intakeReceipts: 0,
+  birthdays: 0,
 };
 
 describe('data page results, public edition', () => {
@@ -88,7 +90,7 @@ describe('data page results, public edition', () => {
     container = document.createElement('div');
     root = createRoot(container);
     vi.spyOn(window, 'confirm').mockReturnValue(true);
-    vi.mocked(repository.importData).mockResolvedValue(IMPORT_RESULT as never);
+    vi.mocked(repository.importData).mockResolvedValue(IMPORT_RESULT);
     vi.mocked(repository.exportData).mockResolvedValue({} as never);
     vi.mocked(repository.clearAllData).mockResolvedValue(undefined);
     vi.mocked(downloadJson).mockReset();
@@ -140,7 +142,7 @@ describe('data page results, public edition', () => {
     expect(repository.clearAllData).toHaveBeenCalledOnce();
     const notice = container.querySelector('.notice')?.textContent;
     expect(notice).toContain(
-      '回忆题、截图、草稿、分类、待办和笔记已删除。有些记录还留在这个浏览器里。',
+      '回忆题、截图、草稿、分类、待办、笔记和生日已删除。有些记录还留在这个浏览器里。',
     );
     expect(notice).not.toContain('全部');
   });
@@ -164,7 +166,7 @@ describe('data page results, public edition', () => {
       await click('删除学习内容');
       expect(order).toEqual(['stop', 'database', 'reload']);
       expect(reloadDataPageAfterDelete).toHaveBeenCalledExactlyOnceWith({
-        text: expect.stringContaining('回忆题、截图、草稿、分类、待办和笔记已删除。'),
+        text: expect.stringContaining('回忆题、截图、草稿、分类、待办、笔记和生日已删除。'),
         tone: 'success',
       });
     });

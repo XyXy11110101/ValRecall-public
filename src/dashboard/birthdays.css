@@ -1,0 +1,137 @@
+/* The birthday page and Home's 近期生日 card. Imported by the components, never by global.css. */
+
+/* A third card would sit alone in the first column of Home's two-column support grid, so a card
+   that ends a row on its own takes the whole row. Beside one other card it stays a column. */
+.home-support-grid > .home-birthdays-card:nth-child(odd):last-child {
+  grid-column: 1 / -1;
+}
+/* Across the whole row, each name stays near its countdown. */
+.home-support-grid > .home-birthdays-card:nth-child(odd):last-child .home-birthday-list {
+  max-width: 28rem;
+}
+.home-birthday-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.home-birthday-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+}
+.home-birthday-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.home-birthday-today {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.birthdays-view {
+  min-width: 0;
+}
+.birthdays-header {
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.birthday-list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.birthday-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-4);
+  background: var(--surface-card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+/* Reached from a wish reminder: the row the page opened at. A click on its text shows nothing. */
+.birthday-row:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.birthday-row h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-title);
+}
+.birthday-row-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-1) 0 0;
+}
+.birthday-row-countdown {
+  color: var(--accent);
+  font-weight: 600;
+}
+.birthday-note,
+.birthday-wish {
+  margin: var(--space-2) 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.birthday-wish {
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-calm);
+  border-radius: var(--radius-status);
+}
+.birthday-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.birthday-form {
+  padding: var(--space-4);
+  background: var(--surface-card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+.birthday-form h3 {
+  margin: 0;
+}
+.birthday-form-date {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+.birthday-form-issues {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}
+.birthday-wish-time {
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+@media (max-width: 760px) {
+  .birthday-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .birthday-row-actions {
+    justify-content: flex-start;
+  }
+  /* Month and day stay side by side; the optional year goes under them. */
+  .birthday-form-date {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .birthday-form-date > :last-child {
+    grid-column: 1 / -1;
+  }
+}

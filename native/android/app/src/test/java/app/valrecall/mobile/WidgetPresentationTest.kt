@@ -103,6 +103,46 @@ class WidgetPresentationTest {
         assertEquals(10, many.moreCount)
     }
 
+    @Test fun theBirthdayLineIsEmptyByDefault() {
+        val model = WidgetPresentation.model(display(WidgetDay(today, 1, 0, listOf(row("a")), null, 0)))
+        assertNull(model.birthday)
+        WidgetSize.values().forEach { size ->
+            assertEquals(model.bubble, WidgetPresentation.bubbleText(model, size))
+            assertEquals(model.dateLabel, WidgetPresentation.dateText(model, size))
+        }
+        assertSame(model, WidgetPresentation.withBirthday(model, null))
+        assertEquals("ValRecall", WidgetPresentation.dateText(WidgetPresentation.model(WidgetDisplay(null, null, "not-ready", null),
+            fallbackDate = { today }), WidgetSize.LARGE))
+    }
+
+    @Test fun theBirthdayLineReplacesTheMediumBubbleAndFollowsTheLargeDate() {
+        val line = "明天妈妈生日"
+        mapOf(
+            WidgetMode.TASKS to WidgetDay(today, 2, 0, listOf(row("a"), row("b")), null, 1),
+            WidgetMode.ALL_DONE to WidgetDay(today, 0, 0, emptyList(), null, 3),
+            WidgetMode.NEXT_ONLY to WidgetDay(today, 0, 0, emptyList(), row("n", "2026-10-30"), 0),
+            WidgetMode.EMPTY to WidgetDay(today, 0, 0, emptyList(), null, 0),
+        ).forEach { (mode, day) ->
+            val plain = WidgetPresentation.model(display(day))
+            assertEquals(mode, plain.mode)
+            val model = WidgetPresentation.withBirthday(plain, line)
+            assertEquals(line, model.birthday)
+            assertEquals("${plain.description}，$line", model.description)
+            assertEquals(plain.copy(birthday = line, description = model.description), model)
+            assertEquals(line, WidgetPresentation.bubbleText(model, WidgetSize.MEDIUM))
+            assertEquals("10月27日 周二", WidgetPresentation.dateText(model, WidgetSize.MEDIUM))
+            assertEquals(plain.bubble, WidgetPresentation.bubbleText(model, WidgetSize.LARGE))
+            assertEquals("10月27日 周二 · $line", WidgetPresentation.dateText(model, WidgetSize.LARGE))
+            // The compact size keeps its own lines.
+            assertEquals(plain.bubble, WidgetPresentation.bubbleText(model, WidgetSize.COMPACT))
+            assertEquals("10月27日 周二", WidgetPresentation.dateText(model, WidgetSize.COMPACT))
+        }
+        listOf("not-ready", "read-error", "workspace-changed", "expired").forEach { status ->
+            val problem = WidgetPresentation.model(WidgetDisplay(null, null, status, null), fallbackDate = { today })
+            assertSame(status, problem, WidgetPresentation.withBirthday(problem, line))
+        }
+    }
+
     @Test fun labelsIdsAndSizes() {
         assertEquals("10月27日 周二", WidgetPresentation.dateLabel("2026-10-27"))
         val first = WidgetPresentation.stableId("task", "2026-10-27")

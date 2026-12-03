@@ -76,7 +76,7 @@ describe('signed wallet compatibility', () => {
     });
     const wallet = new WalletRepository(repo, loader);
     expect(await wallet.load()).toEqual({ ...old, schemaVersion: 2 });
-    expect((await repo.open()).version).toBe(6);
+    expect((await repo.open()).version).toBe(7);
     await wallet.load();
     expect(loader).not.toHaveBeenCalled();
     const read = (await repo.open()).transaction(STORE_NAMES.wallet, 'readonly');
@@ -117,7 +117,7 @@ describe('independent skip and wallet backups', () => {
       result: undefined,
     }));
     const backup = await repo.exportData();
-    expect(backup.schemaVersion).toBe(11);
+    expect(backup.schemaVersion).toBe(12);
     expect(backup.taskSkips).toEqual([skip]);
     expect(backup.wallet?.balance).toBe(-3);
     await wallet.update((state) => ({ state: { ...state, balance: 10 }, result: undefined }));

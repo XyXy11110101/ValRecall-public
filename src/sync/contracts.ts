@@ -1,3 +1,5 @@
+import { readCompanion, type PersonalCompanion } from '../companion/personal';
+import type { TaskAdjustment } from '../models/task-organization';
 import {
   isDailyTaskKind,
   isLocalDateKey,
@@ -10,6 +12,18 @@ import {
   type TaskSkip,
 } from '../models/daily-task';
 import {
+  compareCodeUnits,
+  ownField,
+  readBirthdayEntry,
+  type BirthdayEntry,
+  type BirthdayTombstone,
+} from '../models/birthday';
+import {
+  BIRTHDAY_REPLICA_VERSION,
+  readBirthdaySettings,
+  type BirthdaySettings,
+} from '../models/birthday-replica';
+import {
   normalizeAllowance,
   type AllowanceState,
   type AllowanceLedgerEntry,
@@ -17,6 +31,7 @@ import {
 import { dateInTimeZone, isRecord, isSyncId, isTimeZone, SYNC_BATCH_LIMIT } from './protocol';
 
 export type SyncOperation =
+  | ({ id: string; at: string; kind: 'organize-task' } & TaskAdjustment)
   | { id: string; kind: 'create-task'; at: string; task: DailyTask }
   | { id: string; kind: 'spend-allowance'; at: string; amount: number; note: string }
   | {
@@ -52,7 +67,12 @@ export interface SyncReceipt {
   message: string;
 }
 
+function personalSnapshotField(raw: unknown) {
+  const profile = readCompanion(raw);
+  return profile ? { personalCompanion: profile } : {};
+}
 export interface SyncSnapshot {
+  personalCompanion?: PersonalCompanion;
   /** v1 is accepted only by the stored-cache reader, never over the network. */
   version: 1 | 2;
   sequence: number;
@@ -74,11 +94,55 @@ export interface SyncChangeState {
   timeZone: string;
 }
 
+/** Birthday entries and settings as one device sends them to the other. */
+export interface SyncBirthdayReplica {
+  version: typeof BIRTHDAY_REPLICA_VERSION;
+  entries: BirthdayEntry[];
+  settings: BirthdaySettings | null;
+}
+
+/** What the desktop did with one birthdays request. */
+export interface SyncBirthdayMerge {
+  /** Distinct incoming ids taken into the merge, the refused ones not counted. */
+  merged: number;
+  /** Ids refused because the accepted live limit was reached. */
+  rejectedIds: string[];
+  /**
+   * The desktop's tombstones that beat an incoming entry, sorted by id. The phone stores them at
+   * once, so a deletion holds even if a later batch prunes the tombstone before the next pull.
+   */
+  tombstones: BirthdayTombstone[];
+  changed: boolean;
+}
+
+export interface SyncBirthdaysRequest {
+  version: 2;
+  type: 'birthdays';
+  epoch: string;
+  replica: SyncBirthdayReplica;
+}
+
+/** A birthdays request after the reader: entries that failed it are listed by id, not kept. */
+export interface ReceivedBirthdaysRequest extends SyncBirthdaysRequest {
+  skipped: string[];
+}
+
 export type SyncRequest =
   | { version: 2; type: 'capabilities'; epoch: string }
   | { version: 2; type: 'change-state'; epoch: string }
   | { version: 2; type: 'push'; epoch: string; operations: SyncOperation[]; taskCreationReward?: 5 }
-  | { version: 2; type: 'pull'; epoch: string; token: string | null; cursor: number };
+  | {
+      version: 2;
+      type: 'pull';
+      epoch: string;
+      token: string | null;
+      cursor: number;
+      /** Asks for the desktop's birthday replica next to the task snapshot. */
+      birthdays?: 1;
+    }
+  | SyncBirthdaysRequest;
+export type ReceivedSyncRequest =
+  Exclude<SyncRequest, SyncBirthdaysRequest> | ReceivedBirthdaysRequest;
 export type SyncResponse =
   | {
       version: 2;
@@ -88,9 +152,19 @@ export type SyncResponse =
       wallet: 2;
       changeProbe?: 1;
       taskCreationReward?: 5;
+      taskOrganization?: 1;
+      birthdays?: 1;
     }
   | ({ version: 2; type: 'change-state' } & SyncChangeState)
   | { version: 2; type: 'receipts'; epoch: string; receipts: SyncReceipt[] }
+  | {
+      version: 2;
+      type: 'birthdays';
+      epoch: string;
+      merged: number;
+      skipped: string[];
+      tombstones: BirthdayTombstone[];
+    }
   | {
       version: 2;
       type: 'page';
@@ -141,6 +215,7 @@ export function readSyncTask(value: unknown): DailyTask {
     !isDailyTaskKind(value.kind) ||
     !isTaskRecurrence(value.recurrence) ||
     !isTaskPriority(value.priority) ||
+    (value.manualRank !== undefined && !integer(value.manualRank)) ||
     typeof value.archived !== 'boolean' ||
     !validDateTime(value.createdAt) ||
     !validDateTime(value.updatedAt) ||
@@ -164,6 +239,7 @@ export function readSyncTask(value: unknown): DailyTask {
     selectedWeekdays: [...value.selectedWeekdays],
     linkedLearningItemId: value.linkedLearningItemId,
     priority: value.priority,
+    ...(value.manualRank === undefined ? {} : { manualRank: value.manualRank }),
     archived: value.archived,
     createdAt: value.createdAt,
     updatedAt: value.updatedAt,
@@ -175,6 +251,25 @@ export function readSyncTask(value: unknown): DailyTask {
 export function readSyncOperation(value: unknown): SyncOperation {
   if (!isRecord(value) || !isSyncId(value.id) || !validDateTime(value.at))
     throw new Error('操作无效。');
+  if (value.kind === 'organize-task' && text(value.taskId)) {
+    const op = {
+      id: value.id,
+      at: value.at,
+      kind: value.kind as 'organize-task',
+      taskId: value.taskId,
+    };
+    if (value.action === 'automatic') return { ...op, action: 'automatic' };
+    if (value.action === 'priority' && isTaskPriority(value.priority))
+      return { ...op, action: 'priority', priority: value.priority };
+    if (
+      value.action === 'move' &&
+      text(value.anchorId) &&
+      value.anchorId !== value.taskId &&
+      (value.side === 'before' || value.side === 'after')
+    )
+      return { ...op, action: 'move', anchorId: value.anchorId, side: value.side };
+    throw new Error('待办调整无效。');
+  }
   if (
     value.kind === 'spend-allowance' &&
     integer(value.amount) &&
@@ -192,6 +287,7 @@ export function readSyncOperation(value: unknown): SyncOperation {
   }
   if (value.kind === 'create-task') {
     const task = readSyncTask(value.task);
+    if (task.manualRank !== undefined) throw new Error('新待办顺序无效。');
     if (
       task.kind === 'practice' ||
       task.archived ||
@@ -238,9 +334,48 @@ export function readSyncOperation(value: unknown): SyncOperation {
   throw new Error('操作类型、日期或版本无效。');
 }
 
-export function readSyncRequest(value: unknown): SyncRequest {
+/**
+ * The envelope is strict. Each entry is read on its own: one that fails is left out and, when it
+ * carries a sync id, listed in skipped so the phone can mark it. Unreadable settings count as none.
+ */
+function readBirthdaysRequest(epoch: string, value: Record<string, unknown>) {
+  const replica = value.replica;
+  if (
+    !isRecord(replica) ||
+    replica.version !== BIRTHDAY_REPLICA_VERSION ||
+    !Array.isArray(replica.entries) ||
+    replica.entries.length > SYNC_BATCH_LIMIT
+  )
+    throw new Error('生日同步请求无效。');
+  const entries: BirthdayEntry[] = [];
+  const failed = new Set<string>();
+  for (const item of replica.entries as unknown[]) {
+    const entry = readBirthdayEntry(item);
+    if (entry !== null) entries.push(entry);
+    else if (isRecord(item)) {
+      const id = ownField(item, 'id');
+      if (isSyncId(id)) failed.add(id);
+    }
+  }
+  const read = new Set(entries.map((entry) => entry.id));
+  const request: ReceivedBirthdaysRequest = {
+    version: 2,
+    type: 'birthdays',
+    epoch,
+    replica: {
+      version: BIRTHDAY_REPLICA_VERSION,
+      entries,
+      settings: readBirthdaySettings(replica.settings),
+    },
+    skipped: [...failed].filter((id) => !read.has(id)).sort(compareCodeUnits),
+  };
+  return request;
+}
+
+export function readSyncRequest(value: unknown): ReceivedSyncRequest {
   if (!isRecord(value) || value.version !== 2 || !isSyncId(value.epoch))
     throw new Error('同步版本无效。');
+  if (value.type === 'birthdays') return readBirthdaysRequest(value.epoch, value);
   if (value.type === 'capabilities' || value.type === 'change-state')
     return { version: 2, type: value.type, epoch: value.epoch };
   if (
@@ -265,7 +400,8 @@ export function readSyncRequest(value: unknown): SyncRequest {
     value.type === 'pull' &&
     integer(value.cursor) &&
     (value.token === null || isSyncId(value.token)) &&
-    (value.token !== null || value.cursor === 0)
+    (value.token !== null || value.cursor === 0) &&
+    (value.birthdays === undefined || value.birthdays === 1)
   ) {
     return {
       version: 2,
@@ -273,6 +409,7 @@ export function readSyncRequest(value: unknown): SyncRequest {
       epoch: value.epoch,
       token: value.token,
       cursor: value.cursor,
+      ...(value.birthdays === 1 ? { birthdays: 1 as const } : {}),
     };
   }
   throw new Error('同步请求无效。');
@@ -420,6 +557,7 @@ export function readSyncSnapshot(value: unknown): SyncSnapshot {
   return {
     version: 2,
     sequence: value.sequence,
+    ...personalSnapshotField(value.personalCompanion),
     ...(value.contentRevision !== undefined ? { contentRevision: value.contentRevision } : {}),
     epoch: value.epoch,
     generatedAt: value.generatedAt,

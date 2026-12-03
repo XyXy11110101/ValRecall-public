@@ -13,10 +13,13 @@ export function DashboardNavigation({
   view,
   ready,
   onNavigate,
+  birthdaysEnabled = false,
 }: {
   view: DashboardView;
   ready: boolean;
   onNavigate: (view: DashboardView) => void;
+  /** The birthday switch: off hides 生日. */
+  birthdaysEnabled?: boolean;
 }) {
   const [desktop, setDesktop] = useState(
     () => window.matchMedia?.('(min-width: 901px)').matches ?? window.innerWidth > 900,
@@ -32,7 +35,7 @@ export function DashboardNavigation({
     return () => query.removeEventListener('change', change);
   }, []);
   useEffect(() => {
-    if (['tasks', 'allowance', 'settings'].includes(view) || isSettingsSubview(view)) {
+    if (['tasks', 'birthdays', 'allowance', 'settings'].includes(view) || isSettingsSubview(view)) {
       setMoreOpen(true);
     }
   }, [view]);
@@ -73,9 +76,10 @@ export function DashboardNavigation({
       >
         <summary>更多</summary>
         <nav className="nav-tabs secondary-nav-tabs" aria-label="辅助导航">
-          {(__VALRECALL_PUBLIC_RELEASE__ && !rewardsOn
-            ? SECONDARY_DASHBOARD_TABS.filter((entry) => entry.id !== 'allowance')
-            : SECONDARY_DASHBOARD_TABS
+          {SECONDARY_DASHBOARD_TABS.filter(
+            (entry) =>
+              (entry.id !== 'birthdays' || birthdaysEnabled) &&
+              (!__VALRECALL_PUBLIC_RELEASE__ || rewardsOn || entry.id !== 'allowance'),
           ).map(tab)}
         </nav>
       </details>

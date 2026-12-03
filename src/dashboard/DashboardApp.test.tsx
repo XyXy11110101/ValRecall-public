@@ -64,12 +64,22 @@ describe('DashboardApp navigation', () => {
     expect(window.location.search).toBe('?view=settings');
     expect(select.value).toBe('Do');
     expect(document.activeElement).toBe(select);
-    // Real managed back traversal must bounce to the editing history entry.
-    await act(async () => {
-      window.history.back();
-      await new Promise((resolve) => setTimeout(resolve, 40));
-    });
-    expect(window.location.search).toBe('?view=settings');
+    // Real managed back traversal must bounce to the editing history entry. It waits for both
+    // traversals, Back and the bounce, instead of a fixed time that a busy runner can outlast.
+    let traversals = 0;
+    const countTraversal = () => {
+      traversals += 1;
+    };
+    window.addEventListener('popstate', countTraversal);
+    try {
+      await act(async () => window.history.back());
+      await settleUntil(() => {
+        expect(traversals).toBe(2);
+        expect(window.location.search).toBe('?view=settings');
+      });
+    } finally {
+      window.removeEventListener('popstate', countTraversal);
+    }
     expect(activeTab()?.textContent).toBe('设置');
     expect(select.value).toBe('Do');
     const unload = new Event('beforeunload', { cancelable: true });

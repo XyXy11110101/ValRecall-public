@@ -2,7 +2,7 @@
 
 本仓库不提供手机安装包。想用手机版，要自己构建。需要 Android 8.0 或更新的手机。
 
-这个手机版用来看、添加和完成待办，不含学习内容。它要配合电脑上的同步助手使用，见 `docs/LOCAL_SYNC.md`。
+这个手机版用来看、添加和完成待办，也可以记生日、按时提醒，不含学习内容。它要配合电脑上的同步助手使用，见 `docs/LOCAL_SYNC.md`。
 
 ## Windows：调试版（最简单）
 
@@ -64,6 +64,18 @@ gradle -p native/android --no-daemon testDebugUnitTest assembleDebug
 
 构建正式版要自己用 `keytool` 创建密钥（别名用 `valrecall`），设置环境变量 `VALRECALL_ANDROID_KEYSTORE`、`VALRECALL_ANDROID_STORE_PASSWORD` 和 `VALRECALL_ANDROID_KEY_PASSWORD`，再运行 `gradle -p native/android --no-daemon assembleRelease`。
 
+## 生日提醒
+
+生日功能默认关闭。在 App 的“设置”里找到“生日”，打开“使用生日功能”。电脑上“设置”的“提醒”里也有同一个开关，两边会同步。
+
+- 手机要先和电脑配对一次。之后不连电脑也能添加生日，App 关着、手机重启后也会提醒。
+- 每天在设定的时间（默认 09:00）提醒当天、1 天后和 7 天后的生日。勾了“卡点提醒”的生日，前一晚 23:55 再提醒一次。
+- 打开生日功能时，Android 13 及以上会询问能否发通知。拒绝后，设置里会显示“通知没开，收不到生日提醒。”，按旁边的按钮可以再开。
+- Android 12 及以上，App 长期不打开可能被系统暂停，提醒也会停。设置里出现“长期不打开 App，系统会暂停生日提醒。”时，点“去系统设置关闭”。
+- 从 Android 12 起，每天那次提醒可能晚到一小时以内。强制停止 App 后，要再打开一次 App 才会恢复提醒。
+- 中号和大号桌面小组件会显示一行近期生日，最小的尺寸不显示。
+- “复制祝福语”把祝福语写进剪贴板，要你自己发送。App 不会替你发消息。
+
 ## 权限和隐私
 
-App 要用相机扫配对二维码，要用本地网络连接电脑。详情见 `docs/PRIVACY.md`。
+App 要用相机扫配对二维码，要用本地网络连接电脑。生日提醒还要用通知（`POST_NOTIFICATIONS`）、开机后重新设好提醒（`RECEIVE_BOOT_COMPLETED`）和准点闹钟（`USE_EXACT_ALARM`，Android 12 及以下是 `SCHEDULE_EXACT_ALARM`）。生日通知会显示名字。详情见 `docs/PRIVACY.md`。

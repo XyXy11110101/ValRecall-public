@@ -37,7 +37,7 @@ describe('reliability backup and retained anti-duplicate evidence', () => {
       0,
     );
     const backup = await source.exportData();
-    expect(backup.schemaVersion).toBe(11);
+    expect(backup.schemaVersion).toBe(12);
     const target = repository();
     await target.importData(JSON.parse(JSON.stringify(backup)), 'replace', { restoreWallet: true });
     const restored = (await new DraftRepository(target).list('manual'))[0]!;

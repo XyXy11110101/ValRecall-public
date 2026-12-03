@@ -12,8 +12,9 @@ internal static class Program
     {
         if (args.Length == 1 && args[0] == "--self-test") return await SelfTests.RunAsync();
         if (!OperatingSystem.IsWindows()) return 1;
-        var testDirectory = args.Length == 2 && args[0] == "--test-data-dir"
+        var testDirectory = args.Length is 2 or 3 && args[0] == "--test-data-dir"
             ? SelfTests.ValidateTestDirectory(args[1]) : null;
+        if(testDirectory is not null && args.Length==3) LanPolicy.SetSelfTestPort(int.Parse(args[2], System.Globalization.CultureInfo.InvariantCulture));
         var userKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             Environment.UserDomainName + "\\" + Environment.UserName + testDirectory)))[..24];
         using var mutex = new Mutex(false, "Local\\ValRecall.SyncHost." + userKey);

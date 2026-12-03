@@ -415,7 +415,7 @@ describe('derived source grouping', () => {
     expect(sourceItem.reviewHistory).toBe(historyReference);
     expect(task).toEqual(taskBefore);
     expect(DATABASE_NAME).toBe('valrecall');
-    expect(DATABASE_VERSION).toBe(6);
+    expect(DATABASE_VERSION).toBe(7);
     expect(Object.values(STORE_NAMES)).toEqual([
       'items',
       'screenshots',
@@ -433,8 +433,9 @@ describe('derived source grouping', () => {
       'drafts',
       'learningReceipts',
       'reviewSessions',
+      'birthdays',
     ]);
-    expect(EXPORT_SCHEMA_VERSION).toBe(11);
+    expect(EXPORT_SCHEMA_VERSION).toBe(12);
     expect(DAILY_TASK_SCHEMA_VERSION).toBe(1);
     expect(TASK_EXPORT_SCHEMA_VERSION).toBe(2);
     expect(DAILY_TASK_KINDS).toEqual(['routine', 'one_off', 'practice']);

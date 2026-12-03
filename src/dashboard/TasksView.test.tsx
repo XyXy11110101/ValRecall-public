@@ -53,6 +53,46 @@ describe('TasksView', () => {
     vi.useRealTimers();
   });
 
+  it('organizes desktop tasks relative to another row, and asks before resetting the full list', async () => {
+    const a = task('alpha', '取快递');
+    const b = task('beta', '读十页书');
+    const organizeTask = vi.fn().mockResolvedValue(undefined);
+    await render({
+      ...fakeRepository({ tasks: [a, b], summary: taskSummary(a, b) }),
+      organizeTask,
+    });
+    const dialog = container.querySelector('dialog.task-organizer') as HTMLDialogElement;
+    dialog.showModal = () => dialog.setAttribute('open', '');
+    await act(async () => textButton('整理待办')!.click());
+    const rows = [...dialog.querySelectorAll<HTMLElement>('.organize-row')];
+    expect(rows).toHaveLength(2);
+    const change = {
+      action: 'move',
+      taskId: rows[1]!.dataset.orderTask,
+      anchorId: rows[0]!.dataset.orderTask,
+      side: 'before',
+    };
+    await act(async () =>
+      rows[1]!.querySelector<HTMLButtonElement>('.organize-moves button')!.click(),
+    );
+    expect(organizeTask).toHaveBeenCalledWith(change);
+    const confirm = vi
+      .spyOn(window, 'confirm')
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true);
+    try {
+      await act(async () => textButton('恢复自动排序')!.click());
+      expect(organizeTask).toHaveBeenCalledTimes(1);
+      await act(async () => textButton('恢复自动排序')!.click());
+      expect(organizeTask).toHaveBeenLastCalledWith({
+        action: 'automatic',
+        taskId: rows[0]!.dataset.orderTask,
+      });
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
   it('uses one todo list for daily, weekday and one-off entries with the current reward', async () => {
     const daily = task('daily-todo', '每天阅读');
     const weekly = task('weekly-todo', '每周整理', {

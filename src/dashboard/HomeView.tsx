@@ -1,10 +1,12 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import type { DailyTask, LearningItem, TaskDaySummary, TaskOccurrence } from '../database';
 import { learningItemTitle } from '../database';
 import { learningGoalLabel } from '../models/learning-item';
 import { localDateKey } from '../models/daily-task';
+import { upcomingBirthdays, type BirthdayRecord } from '../models/birthday';
+import { birthdayTodayLine } from '../shared/birthday-copy';
 import {
   DEFAULT_ALLOWANCE,
   loadAllowance,
@@ -26,6 +28,7 @@ import {
 import {
   buildCompanionHomeMessage,
   Companion,
+  companionMessage,
   useCompanionArtPreload,
   worriedCompanionLeading,
 } from './Companion';
@@ -46,8 +49,9 @@ import {
   type HomeDataRepository,
 } from './home-data';
 import { buildDashboardHomeSummary } from './home-summary';
-import { repository } from './services';
+import { birthdayRepository, repository } from './services';
 import { UpcomingReviewsCard } from './UpcomingReviewsCard';
+import { HOME_BIRTHDAY_WINDOW_DAYS, HomeBirthdays } from './HomeBirthdays';
 import { useMinuteClock } from './useMinuteClock';
 import { changeTaskCompletion, type TaskCompletionPort } from './task-completion';
 import { useOperation } from '../shared/use-operation';
@@ -82,6 +86,7 @@ export type HomeItemsLoader = () => Promise<LearningItem[]>;
 export type HomeDataLoader = (now: Date) => Promise<HomeDashboardData>;
 export type HomeTaskSummary = TaskDaySummary & { overview?: HomeTaskOverview };
 export type HomeTaskSummaryLoader = (localDate: string) => Promise<HomeTaskSummary>;
+export type HomeBirthdaysLoader = () => Promise<readonly BirthdayRecord[]>;
 
 export type HomeTaskActions = TaskCompletionPort;
 
@@ -95,6 +100,8 @@ const repositoryTaskActions: HomeTaskActions = {
   complete: (taskId, localDate) => repository.completeTaskForDateWithResult(taskId, localDate),
   undo: (taskId, localDate) => repository.undoTaskCompletion(taskId, localDate),
 };
+const loadRepositoryBirthdays: HomeBirthdaysLoader = async () =>
+  (await birthdayRepository.list()).birthdays;
 const systemClock = () => new Date();
 
 /** The first-run card ships in the public edition only, as its own chunk. */
@@ -129,6 +136,9 @@ export function HomeView({
   taskSummary: controlledTaskSummary,
   allowance: controlledAllowance,
   allowanceLoader = loadAllowance,
+  birthdaysEnabled = false,
+  loadBirthdays,
+  onOpenBirthdays = () => undefined,
 }: {
   initialEntry?: boolean;
   revision: number;
@@ -154,6 +164,10 @@ export function HomeView({
   taskSummary?: HomeTaskSummary;
   allowance?: AllowanceState;
   allowanceLoader?: () => Promise<AllowanceState>;
+  /** The birthday switch. Off, nothing about birthdays is read or shown. */
+  birthdaysEnabled?: boolean;
+  loadBirthdays?: HomeBirthdaysLoader;
+  onOpenBirthdays?: () => void;
 }) {
   const now = useMinuteClock(clock);
   const localDate = localDateKey(now);
@@ -162,6 +176,11 @@ export function HomeView({
     controlledTaskSummary === undefined &&
     (controlledItems === undefined || loadTaskSummary !== undefined);
   const taskSummaryLoader = loadTaskSummary ?? loadRepositoryTaskSummary;
+  const shouldLoadBirthdays =
+    birthdaysEnabled && (controlledItems === undefined || loadBirthdays !== undefined);
+  const birthdaysLoader = loadBirthdays ?? loadRepositoryBirthdays;
+  // Null while off, before the first read, and after a failed read: the card is then not shown.
+  const [birthdayRecords, setBirthdayRecords] = useState<readonly BirthdayRecord[] | null>(null);
   const [loadedData, setLoadedData] = useState<HomeDashboardData>(() => emptyHomeData());
   const [loadedTaskSummary, setLoadedTaskSummary] = useState<HomeTaskSummary>(() =>
     emptyTaskSummary(localDate),
@@ -301,6 +320,25 @@ export function HomeView({
       taskReadSequence.current += 1;
     };
   }, [controlledTaskSummary, localDate, revision, shouldLoadTasks, taskSummaryLoader, taskAttempt]);
+
+  useEffect(() => {
+    if (!shouldLoadBirthdays) {
+      setBirthdayRecords(null);
+      return;
+    }
+    let active = true;
+    void birthdaysLoader().then(
+      (records) => {
+        if (active) setBirthdayRecords(records);
+      },
+      () => {
+        if (active) setBirthdayRecords(null);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [birthdaysLoader, revision, shouldLoadBirthdays]);
 
   useEffect(() => {
     let timer: number | undefined;
@@ -562,6 +600,36 @@ export function HomeView({
         ? 'due'
         : 'idle';
   const companionAllDone = allDoneToday && !companionReaction;
+  const nearBirthdays = useMemo(
+    () =>
+      birthdayRecords === null
+        ? []
+        : upcomingBirthdays(birthdayRecords, localDate, HOME_BIRTHDAY_WINDOW_DAYS),
+    [birthdayRecords, localDate],
+  );
+  const birthdayLine = birthdayTodayLine(
+    nearBirthdays
+      .filter((birthday) => birthday.daysUntil === 0)
+      .map((birthday) => birthday.record.name),
+  );
+  const usualCompanionWords: { message?: string | null } =
+    __VALRECALL_PUBLIC_RELEASE__ && freshInstall !== false && !companionAllDone
+      ? { message: freshInstall === null ? null : freshCompanionMessage(tasks.remaining) }
+      : companionAllDone
+        ? { message: buildCompanionHomeMessage(0, 0) }
+        : {};
+  // A reaction comes first. On a birthday the day's line leads, then the words shown anyway.
+  const companionWords: { message?: string | null } = companionReaction
+    ? { message: companionReaction.praise }
+    : birthdayLine
+      ? {
+          message: `${birthdayLine}${
+            usualCompanionWords.message === undefined
+              ? companionMessage(companionState, data.dueCount, tasks.remaining)
+              : (usualCompanionWords.message ?? '')
+          }`,
+        }
+      : usualCompanionWords;
   const taskOverview = tasks.overview ?? overviewFromTaskSummary(tasks);
   const resolvedRow = workingCard.ready ? resolveWorkingRow(workingCard.state, taskOverview) : null;
   // Until the read lands the undone card stands in for its row, or the page would flip out and back.
@@ -737,20 +805,7 @@ export function HomeView({
                           pose={companionPose}
                           dateKey={localDate}
                           allDone={companionAllDone}
-                          {...(companionReaction
-                            ? { message: companionReaction.praise }
-                            : __VALRECALL_PUBLIC_RELEASE__ &&
-                                freshInstall !== false &&
-                                !companionAllDone
-                              ? {
-                                  message:
-                                    freshInstall === null
-                                      ? null
-                                      : freshCompanionMessage(tasks.remaining),
-                                }
-                              : companionAllDone
-                                ? { message: buildCompanionHomeMessage(0, 0) }
-                                : {})}
+                          {...companionWords}
                         />
                       </div>
                     )}
@@ -935,6 +990,9 @@ export function HomeView({
                     onViewFullSchedule={onViewUpcoming}
                     onOpenReminderSettings={onOpenReminderSettings}
                   />
+                )}
+                {nearBirthdays.length > 0 && (
+                  <HomeBirthdays birthdays={nearBirthdays} onOpenAll={onOpenBirthdays} />
                 )}
               </div>
             )}

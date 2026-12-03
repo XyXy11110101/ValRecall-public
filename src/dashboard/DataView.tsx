@@ -1,3 +1,4 @@
+import { MigrationPanel } from '../desktop/MigrationPanel';
 import { clearWorkingCard } from '../shared/working-card-store';
 import { lazy, Suspense, useEffect, useState } from 'react';
 
@@ -19,6 +20,7 @@ import { LegacyNotesArchive } from '../intake/LegacyNotesArchive';
 import type { ImportMode } from '../database';
 import { backupFileDate, deleteAllCopy, recordLastBackup } from '../edition/data-safety';
 import { useRewardsVisible } from '../edition/rewards';
+import { BirthdayRepairNotice, type BirthdayRepairRepository } from './BirthdayRepairNotice';
 
 const WORKING_CARD_NOT_CLEARED = '工作中卡片的内容没清除，请再试一次。';
 
@@ -40,10 +42,14 @@ const DataSafetyNote = __VALRECALL_PUBLIC_RELEASE__
 export function DataView({
   onChanged,
   onBackToSettings,
+  birthdayRepair,
 }: {
   onChanged: () => void;
   onBackToSettings: () => void;
+  /** Unreadable birthdays stop the export; with this, the page offers to clear them. */
+  birthdayRepair?: BirthdayRepairRepository | undefined;
 }) {
+  const [exportButton, setExportButton] = useState<HTMLButtonElement | null>(null);
   const operation = useOperation();
   const { busy } = operation;
   const rewardsOn = __VALRECALL_PUBLIC_RELEASE__ ? useRewardsVisible() : true;
@@ -77,10 +83,10 @@ export function DataView({
     if (
       !window.confirm(
         importMode === 'merge'
-          ? '合并导入这份备份？相同 ID 的条目会被更新。'
+          ? '合并导入这份备份？相同 ID 的条目会被更新，生日保留较新的一份。'
           : __VALRECALL_PUBLIC_RELEASE__
-            ? `用这份备份替换全部学习和待办数据？${restoreWallet ? '零花钱也会替换。' : ''}如果你在用手机版，请先在手机上完成同步。`
-            : `用这份备份替换全部学习和待办数据？${restoreWallet ? '零花钱也会替换。' : ''}请先在手机上完成同步。`,
+            ? `用这份备份替换全部学习和待办数据？备份含生日时，本机生日也会替换。${restoreWallet ? '零花钱也会替换。' : ''}如果你在用手机版，请先在手机上完成同步。`
+            : `用这份备份替换全部学习和待办数据？备份含生日时，本机生日也会替换。${restoreWallet ? '零花钱也会替换。' : ''}请先在手机上完成同步。`,
       )
     ) {
       return;
@@ -123,7 +129,7 @@ export function DataView({
       !window.confirm(
         __VALRECALL_PUBLIC_RELEASE__
           ? deleteAllCopy(rewardsOn).confirm
-          : '删除本机全部学习数据？零花钱会保留。没有备份将无法恢复。',
+          : '删除本机全部学习数据和生日？零花钱会保留，手机上的生日会留着。没有备份将无法恢复。',
       )
     ) {
       return;
@@ -152,6 +158,7 @@ export function DataView({
 
   return (
     <section className="stack data-view" aria-busy={busy}>
+      <MigrationPanel />
       <div className="split data-view-header">
         <div>
           <p className="eyebrow">数据管理</p>
@@ -189,9 +196,24 @@ export function DataView({
           ) : (
             <p className="muted">下载一份备份。</p>
           )}
-          <button className="button motion-press" disabled={busy} onClick={() => void exportData()}>
+          <button
+            ref={setExportButton}
+            className="button motion-press"
+            disabled={busy}
+            onClick={() => void exportData()}
+          >
             导出全部数据
           </button>
+          {birthdayRepair && (
+            <BirthdayRepairNotice
+              repository={birthdayRepair}
+              revision={archiveRevision}
+              onRepaired={() => {
+                onChanged();
+                exportButton?.focus();
+              }}
+            />
+          )}
         </div>
         <div>
           <h3>导入</h3>
@@ -251,7 +273,7 @@ export function DataView({
         <p>
           {__VALRECALL_PUBLIC_RELEASE__
             ? deleteAllCopy(rewardsOn).panel
-            : '永久删除回忆题、待办和复习记录。零花钱会保留。'}
+            : '永久删除回忆题、待办、生日和复习记录。零花钱会保留。'}
         </p>
         <button
           className="button danger motion-press"
