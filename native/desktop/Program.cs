@@ -29,7 +29,8 @@ internal sealed class MainWindow : Form
 {
     const string Origin = "https://valrecall.local";
     readonly WebView2 web = new() { Dock = DockStyle.Fill };
-    readonly NotifyIcon tray = new() { Icon = SystemIcons.Application, Text = "ValRecall" };
+    readonly Icon appIcon = new(Path.Combine(AppContext.BaseDirectory, "ValRecall.ico"));
+    readonly NotifyIcon tray = new() { Text = "ValRecall" };
     readonly System.Windows.Forms.Timer tick = new() { Interval = 1000 };
     readonly Dictionary<string,long> alarms = new();
     readonly string root;
@@ -46,6 +47,10 @@ internal sealed class MainWindow : Form
         Text = "ValRecall"; Width = 1180; Height = 820; MinimumSize = new Size(580,420);
         Controls.Add(web);
         focus = new FocusWindow(root, (command, key) => Send("focusCommand",new {command,key}));
+        Icon = appIcon;
+        focus.Icon = appIcon;
+        tray.Icon = appIcon;
+        Disposed += (_,_) => appIcon.Dispose();
         if (!smoke) showSignal = new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\ValRecall.Show." + Program.InstanceId);
         tray.ContextMenuStrip = new ContextMenuStrip();
         tray.ContextMenuStrip.Items.Add("打开 ValRecall", null, (_,_) => Reveal());

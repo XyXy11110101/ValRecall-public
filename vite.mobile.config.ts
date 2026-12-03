@@ -9,7 +9,17 @@ export default defineConfig(({ mode }) => ({
     react(),
     {
       name: 'offline-font-license',
+      transformIndexHtml() {
+        return [
+          { tag: 'link', attrs: { rel: 'icon', type: 'image/png', href: './icons/icon32.png' } },
+        ];
+      },
       generateBundle() {
+        this.emitFile({
+          type: 'asset',
+          fileName: 'icons/icon32.png',
+          source: readFileSync(resolve(__dirname, 'public/icons/icon32.png')),
+        });
         this.emitFile({
           type: 'asset',
           fileName: 'fonts/OFL.txt',

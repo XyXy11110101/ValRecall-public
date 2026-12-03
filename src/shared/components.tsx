@@ -6,6 +6,7 @@ export function Header() {
   return (
     <header className="topbar">
       <div className="brand">
+        <img src="icons/icon32.png" alt="" width="24" height="24" />
         <h1 className="brand-name">
           Val<span>Recall</span>
         </h1>

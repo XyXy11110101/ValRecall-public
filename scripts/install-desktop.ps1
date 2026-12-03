@@ -9,6 +9,7 @@ $runtime=@("${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application","$env:LO
 if(!$runtime){throw '请先安装 Microsoft Evergreen WebView2 Runtime（支持离线安装包），然后再运行本脚本。'}
 $shortcut=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) 'ValRecall.lnk'))
 $shortcut.TargetPath=$exe
+$shortcut.IconLocation=(Join-Path $package 'ValRecall.ico')+',0'
 $shortcut.WorkingDirectory=$package
 $shortcut.Save()
 if($BrowserExtensionId.Count){
