@@ -1,5 +1,7 @@
 # ValRecall Windows App
 
+从「待办」打开「整理待办」可改优先级或调整同日顺序。重复任务、撤销和同步示例见[待办使用指南](TASKS.zh-CN.md)。
+
 从源码构建时，`scripts/build-desktop.ps1` 默认只保留生成的 ZIP。需要检查展开后的程序时加 `-KeepExpanded`。用 `-OutputDirectory build/...` 可以把试验包放到单独目录。
 
 ## 初次使用

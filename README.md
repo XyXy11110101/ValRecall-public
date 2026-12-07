@@ -1,5 +1,9 @@
 # <img src="public/icons/icon48.png" width="40" height="40" alt="" /> ValRecall
 
+[使用待办](docs/TASKS.zh-CN.md)讲解如何添加和勾选一项任务、只跳过今天、调整同一天的顺序，以及手机离线改动何时会出现在电脑。
+
+公开版 v0.2.1 可在「整理待办」中使用上移、下移和移到顶部。列表内直接长按拖动属于后续版本。
+
 看视频时按一个快捷键，把这一刻记下来。写一个问题，到时间再来回答。
 
 Windows App 可独立管理待办、复习、伙伴和手机同步。Edge 或 Chrome 的采集侧栏支持 B 站、YouTube 和抖音的视频页，记录时间、画面和可读取的字幕，再由 FSRS 安排复习。资料保存在本机。安装和迁移步骤见 [Windows App 使用说明](docs/WINDOWS_APP.zh-CN.md)。
